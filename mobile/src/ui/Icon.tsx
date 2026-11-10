@@ -1,0 +1,49 @@
+import { SymbolView } from 'expo-symbols';
+import type { ColorValue } from 'react-native';
+
+import { useTheme } from '@/theme/ThemeProvider';
+
+// One name per icon, mapped to SF Symbols on iOS and Material Symbols elsewhere.
+const ICONS = {
+  workout: { ios: 'dumbbell.fill', android: 'fitness_center' },
+  nutrition: { ios: 'fork.knife', android: 'restaurant' },
+  dashboard: { ios: 'chart.bar.fill', android: 'monitoring' },
+  more: { ios: 'ellipsis', android: 'more_horiz' },
+  plus: { ios: 'plus', android: 'add' },
+  minus: { ios: 'minus', android: 'remove' },
+  check: { ios: 'checkmark', android: 'check' },
+  close: { ios: 'xmark', android: 'close' },
+  up: { ios: 'chevron.up', android: 'arrow_upward' },
+  down: { ios: 'chevron.down', android: 'arrow_downward' },
+  backspace: { ios: 'delete.left', android: 'backspace' },
+  play: { ios: 'play.fill', android: 'play_arrow' },
+  rest: { ios: 'moon.fill', android: 'bedtime' },
+  chevronRight: { ios: 'chevron.right', android: 'chevron_right' },
+  person: { ios: 'person.fill', android: 'person' },
+  menu: { ios: 'line.3.horizontal', android: 'menu' },
+  back: { ios: 'chevron.left', android: 'chevron_left' },
+  bookmark: { ios: 'bookmark', android: 'bookmark' },
+  calendar: { ios: 'calendar', android: 'calendar_month' },
+  history: { ios: 'clock.arrow.circlepath', android: 'history' },
+  checkCircle: { ios: 'checkmark.circle.fill', android: 'check_circle' },
+  library: { ios: 'books.vertical.fill', android: 'library_books' },
+  builder: { ios: 'square.grid.2x2.fill', android: 'dashboard_customize' },
+  info: { ios: 'info.circle', android: 'info' },
+  mountain: { ios: 'mountain.2.fill', android: 'landscape' },
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color?: ColorValue }) {
+  const { c } = useTheme();
+  const n = ICONS[name];
+  return (
+    <SymbolView
+      name={{ ios: n.ios, android: n.android, web: n.android }}
+      size={size}
+      tintColor={color ?? c.textPrimary}
+      weight="semibold"
+      style={{ width: size, height: size }}
+    />
+  );
+}
