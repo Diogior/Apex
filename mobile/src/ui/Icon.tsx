@@ -30,6 +30,17 @@ const ICONS = {
   builder: { ios: 'square.grid.2x2.fill', android: 'dashboard_customize' },
   info: { ios: 'info.circle', android: 'info' },
   mountain: { ios: 'mountain.2.fill', android: 'landscape' },
+  pause: { ios: 'pause.fill', android: 'pause' },
+  previous: { ios: 'backward.end.fill', android: 'skip_previous' },
+  next: { ios: 'forward.end.fill', android: 'skip_next' },
+  settings: { ios: 'gearshape.fill', android: 'settings' },
+  tip: { ios: 'lightbulb.fill', android: 'lightbulb' },
+  swap: { ios: 'arrow.left.arrow.right', android: 'swap_horiz' },
+  rearrange: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
+  notes: { ios: 'square.and.pencil', android: 'edit_note' },
+  search: { ios: 'magnifyingglass', android: 'search' },
+  trophy: { ios: 'trophy.fill', android: 'emoji_events' },
+  timer: { ios: 'timer', android: 'timer' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

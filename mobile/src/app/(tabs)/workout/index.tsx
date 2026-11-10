@@ -4,7 +4,10 @@ import { Alert, ScrollView, View } from 'react-native';
 
 import { EXERCISE_COUNT, ON_DEMAND, ON_DEMAND_CATEGORIES } from '@/domain';
 import { ConsistencyCard, OnDemandRow, ProgramHeader, RestDayCard, Tile, WeekStrip, WorkoutHero, styleAccent } from '@/features/workout/HomeParts';
+import { ResumeBanner } from '@/features/session/ResumeBanner';
+import { startWorkout } from '@/features/session/start';
 import { MenuSheet, ProgramPickerSheet, WhySheet } from '@/features/workout/ProgramSheets';
+import { useWorkoutDay } from '@/features/workout/useWorkoutDay';
 import { dayId, usePlan, useProgramStore } from '@/state/program';
 import { useTheme } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
@@ -28,6 +31,8 @@ export default function WorkoutHome() {
   const goal = Math.min(4, plan.daysPerWeek);
   const doneThisWeek = week.days.filter((d, i) => !d.rest && done(i)).length;
   const sessions = ON_DEMAND.filter((s) => s.category === category);
+  const todayId = `plan-${weekIndex}-${dayIndex}`;
+  const today = useWorkoutDay(todayId);
 
   const openPicker = () => {
     setMenuOpen(false);
@@ -38,6 +43,8 @@ export default function WorkoutHome() {
     <>
       <Screen>
         <ProgramHeader plan={plan} phaseName={phase.name} phaseNumber={phase.index + 1} onOpenProgram={() => setPickerOpen(true)} onOpenMenu={() => setMenuOpen(true)} />
+
+        <ResumeBanner />
 
         <ConsistencyCard goal={goal} done={doneThisWeek} onWhy={() => setWhyOpen(true)} />
 
@@ -54,11 +61,11 @@ export default function WorkoutHome() {
           <RestDayCard done={done(dayIndex)} onComplete={() => toggleComplete(weekIndex, dayIndex)} />
         ) : (
           <WorkoutHero
-            day={day}
+            day={today?.day ?? day}
             accent={styleAccent(plan.style, c)}
             done={done(dayIndex)}
-            onView={() => router.push({ pathname: '/day/[id]', params: { id: `plan-${weekIndex}-${dayIndex}` } })}
-            onStart={() => soon('Live logger')}
+            onView={() => router.push({ pathname: '/day/[id]', params: { id: todayId } })}
+            onStart={() => startWorkout(todayId, today)}
           />
         )}
 

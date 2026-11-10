@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getOnDemand, type PrescribedExercise, type TrainingDay } from '@/domain';
+import type { PrescribedExercise } from '@/domain';
+import { startWorkout } from '@/features/session/start';
 import { ActionButton, SeriesBlock, SetsSheet } from '@/features/workout/DetailParts';
-import { LEVEL_LABEL, effortLine } from '@/features/workout/format';
 import { styleAccent } from '@/features/workout/HomeParts';
 import { RidgeArt } from '@/features/workout/RidgeArt';
+import { useWorkoutDay } from '@/features/workout/useWorkoutDay';
 import { dayId, usePlan, useProgramStore } from '@/state/program';
+import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Chip, Icon, SectionLabel, StatTrio, Text } from '@/ui';
@@ -22,31 +24,17 @@ export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { plan, weeks } = usePlan();
+  const { plan } = usePlan();
+  const ref = useWorkoutDay(id);
   const completed = useProgramStore((s) => s.completed);
   const toggleComplete = useProgramStore((s) => s.toggleComplete);
+  const inProgress = useSessionStore((s) => s.active?.id === id);
   const [open, setOpen] = useState<PrescribedExercise | null>(null);
   const [saved, setSaved] = useState(false);
-
-  let day: TrainingDay | null = null;
-  let context = '';
-  let effort: string | null = null;
-  let markKey: [number, number] | null = null;
-  const m = /^plan-(\d+)-(\d+)$/.exec(id ?? '');
-  if (m) {
-    const [w, d] = [Number(m[1]), Number(m[2])];
-    const week = weeks[w];
-    const candidate = week?.days[d];
-    if (candidate && !candidate.rest) {
-      day = candidate;
-      context = `${plan.name} · Week ${week.number} · Day ${candidate.dayNumber}`;
-      effort = effortLine(week.rir, week.type);
-      markKey = [w, d];
-    }
-  } else if (id?.startsWith('od-')) {
-    day = getOnDemand(id.slice(3));
-    if (day) context = `On Demand · ${LEVEL_LABEL[day.level ?? 'beginner']}`;
-  }
+  const day = ref?.day ?? null;
+  const context = ref?.context ?? '';
+  const effort = ref?.effort ?? null;
+  const markKey = ref?.markKey ?? null;
 
   const back = (
     <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} hitSlop={8} style={[styles.back, { top: insets.top + space.sm }]}>
@@ -137,7 +125,7 @@ export default function WorkoutDetail() {
 
       <View pointerEvents="box-none" style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.lg) }]}>
         <LinearGradient pointerEvents="none" colors={['transparent', c.bg]} style={StyleSheet.absoluteFill} />
-        <Button label="Start Workout" icon="play" onPress={() => soon('Live logger')} />
+        <Button label={inProgress ? 'Resume Workout' : 'Start Workout'} icon="play" onPress={() => startWorkout(id ?? '', ref)} />
       </View>
 
       <SetsSheet ex={open} onClose={() => setOpen(null)} />

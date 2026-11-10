@@ -57,7 +57,7 @@ export default function More() {
         </Card>
       </View>
       <Text variant="caption" tone="muted" style={{ textAlign: 'center' }}>
-        APEX · build step 2 preview
+        APEX · build step 3 preview
       </Text>
     </Screen>
   );

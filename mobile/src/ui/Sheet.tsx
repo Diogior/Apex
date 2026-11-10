@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,9 +39,11 @@ export function Sheet({ visible, onClose, title, children }: Props) {
   useEffect(() => {
     if (visible) return;
     shown.current = false;
-    y.set(withTiming(height.get(), { duration: 220 }, (done) => {
-      if (done) scheduleOnRN(setMounted, false);
-    }));
+    y.set(
+      withTiming(height.get(), { duration: 220 }, (done) => {
+        if (done) scheduleOnRN(setMounted, false);
+      }),
+    );
   }, [visible, y, height]);
 
   const pan = usePanGesture({
@@ -66,37 +68,40 @@ export function Sheet({ visible, onClose, title, children }: Props) {
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.fill}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrimStyle]}>
-          <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
-        </Animated.View>
-        <Animated.View
-          accessibilityViewIsModal
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            height.set(h);
-            if (visible && !shown.current) {
-              shown.current = true;
-              y.set(h);
-              y.set(withSpring(0, SPRING));
-            }
-          }}
-          style={[
-            styles.sheet,
-            { backgroundColor: c.surface, paddingBottom: Math.max(insets.bottom, space.lg), maxHeight: offscreen - insets.top - 24 },
-            sheetStyle,
-          ]}>
-          <GestureDetector gesture={pan}>
-            <View style={styles.grab}>
-              <View style={[styles.handle, { backgroundColor: c.textMuted }]} />
-              {title ? (
-                <Text variant="heading" style={styles.title} accessibilityRole="header">
-                  {title}
-                </Text>
-              ) : null}
-            </View>
-          </GestureDetector>
-          <View style={styles.body}>{children}</View>
-        </Animated.View>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.stage}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrimStyle]}>
+            <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+          </Animated.View>
+          <Animated.View
+            accessibilityViewIsModal
+            onLayout={(e) => {
+              const h = e.nativeEvent.layout.height;
+              height.set(h);
+              if (visible && !shown.current) {
+                shown.current = true;
+                y.set(h);
+                y.set(withSpring(0, SPRING));
+              }
+            }}
+            style={[
+              styles.sheet,
+              { backgroundColor: c.surface, paddingBottom: Math.max(insets.bottom, space.lg), maxHeight: offscreen - insets.top - 24 },
+              sheetStyle,
+            ]}
+          >
+            <GestureDetector gesture={pan}>
+              <View style={styles.grab}>
+                <View style={[styles.handle, { backgroundColor: c.textMuted }]} />
+                {title ? (
+                  <Text variant="heading" style={styles.title} accessibilityRole="header">
+                    {title}
+                  </Text>
+                ) : null}
+              </View>
+            </GestureDetector>
+            <View style={styles.body}>{children}</View>
+          </Animated.View>
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -104,11 +109,9 @@ export function Sheet({ visible, onClose, title, children }: Props) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // The sheet sits at the bottom of the stage, so the keyboard's padding lifts it.
+  stage: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
   },

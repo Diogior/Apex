@@ -80,3 +80,19 @@ export const ON_DEMAND_CATEGORIES = engine.ON_DEMAND_CATEGORIES as { id: string;
 export const PROGRAMS = engine.PROGRAMS as ProgramTemplate[];
 export const STYLE_LABELS = engine.STYLE_LABELS as Record<Plan['style'], string>;
 export const EXERCISE_COUNT = (engine.EXERCISE_LIST as { kind: string }[]).filter((e) => e.kind !== 'mobility').length;
+
+export type Muscle = 'chest' | 'back' | 'delts' | 'rear_delt' | 'traps' | 'biceps' | 'triceps' | 'quads' | 'hams' | 'glutes' | 'calves' | 'abs' | 'mobility';
+export type CatalogExercise = {
+  id: string;
+  name: string;
+  primary: Muscle;
+  secondary: Muscle[];
+  kind: 'compound' | 'isolation' | 'mobility';
+  equipment: string[];
+  stretch?: boolean;
+  stim: number;
+};
+export const EXERCISES = engine.EXERCISES as Record<string, CatalogExercise>;
+export const EXERCISE_LIST = engine.EXERCISE_LIST as CatalogExercise[];
+export const MUSCLE_LABELS = engine.MUSCLE_LABELS as Record<Muscle, string>;
+export const EQUIPMENT_LABELS = engine.EQUIPMENT_LABELS as Record<string, string>;

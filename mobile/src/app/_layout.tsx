@@ -15,7 +15,10 @@ function Shell() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
+        {/* The live logger covers the tabs; it closes through End workout or the minimise button only. */}
+        <Stack.Screen name="session" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+      </Stack>
     </>
   );
 }
