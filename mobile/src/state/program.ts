@@ -3,7 +3,9 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { kv } from '@/data/kv';
-import { allWeeks, generatePlan, type GenerateOptions, type Level, type Plan } from '@/domain';
+import { allWeeks, generatePlan, type EffortModel, type GenerateOptions, type Level, type Plan } from '@/domain';
+import { feedbackByExercise } from '@/features/session/Feedback';
+import { useSessionStore } from './session';
 
 // Which program the user follows and where they are in it. Cached on the phone;
 // Firebase sync arrives with sign-in in build step 4.
@@ -14,6 +16,10 @@ type ProgramState = {
   goal: string;
   equipment?: string;
   sessionMinutes?: number | null;
+  /** Muscles the user says lag; the top two become priority muscles (§5.4). */
+  weakPoints: string[];
+  targetLook: string;
+  effortModel: EffortModel;
   weekIndex: number;
   dayIndex: number;
   /** Completed training or rest days, keyed `${weekIndex}-${dayIndex}`. */
@@ -21,6 +27,8 @@ type ProgramState = {
   /** "Swap all" choices: original exercise id → replacement id, for this program. */
   swaps: Record<string, string>;
   setProgram: (programId: string) => void;
+  /** Generator settings (level, goal, equipment, session minutes) without resetting progress. */
+  setSettings: (s: Partial<Pick<ProgramState, 'level' | 'goal' | 'equipment' | 'sessionMinutes' | 'weakPoints' | 'targetLook' | 'effortModel'>>) => void;
   setWeek: (weekIndex: number) => void;
   setDay: (dayIndex: number) => void;
   toggleComplete: (weekIndex: number, dayIndex: number) => void;
@@ -39,8 +47,12 @@ export const useProgramStore = create<ProgramState>()(
       dayIndex: 0,
       completed: {},
       swaps: {},
-      setProgram: (programId) =>
-        set({ programId, weekIndex: 0, dayIndex: 0, completed: {}, swaps: {}, level: undefined, equipment: undefined, sessionMinutes: undefined }),
+      weakPoints: [],
+      targetLook: 'classic',
+      effortModel: 'perSet',
+      // A new program restarts progress; the user's profile settings carry over.
+      setProgram: (programId) => set({ programId, weekIndex: 0, dayIndex: 0, completed: {}, swaps: {} }),
+      setSettings: (patch) => set(patch),
       setWeek: (weekIndex) => set({ weekIndex }),
       setDay: (dayIndex) => set({ dayIndex }),
       toggleComplete: (w, d) =>
@@ -64,12 +76,15 @@ export const useProgramStore = create<ProgramState>()(
     {
       name: 'apex.program.v1',
       storage: createJSONStorage(() => kv),
-      partialize: ({ programId, level, goal, equipment, sessionMinutes, weekIndex, dayIndex, completed, swaps }) => ({
+      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps }) => ({
         programId,
         level,
         goal,
         equipment,
         sessionMinutes,
+        weakPoints,
+        targetLook,
+        effortModel,
         weekIndex,
         dayIndex,
         completed,
@@ -86,12 +101,16 @@ export function usePlan(): { plan: Plan; weeks: Plan['phases'][number]['weeks'] 
   const goal = useProgramStore((s) => s.goal);
   const equipment = useProgramStore((s) => s.equipment);
   const sessionMinutes = useProgramStore((s) => s.sessionMinutes);
+  const weakPoints = useProgramStore((s) => s.weakPoints);
+  const targetLook = useProgramStore((s) => s.targetLook);
+  const effortModel = useProgramStore((s) => s.effortModel);
+  const history = useSessionStore((s) => s.history);
   return useMemo(() => {
-    const opts: GenerateOptions = { programId, goal };
+    const opts: GenerateOptions = { programId, goal, weakPoints, targetLook, effortModel, feedback: feedbackByExercise(history) };
     if (level) opts.level = level;
     if (equipment) opts.equipment = equipment;
     if (sessionMinutes !== undefined) opts.sessionMinutes = sessionMinutes;
     const plan = generatePlan(opts);
     return { plan, weeks: allWeeks(plan) };
-  }, [programId, level, goal, equipment, sessionMinutes]);
+  }, [programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, history]);
 }

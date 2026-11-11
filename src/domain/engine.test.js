@@ -10,6 +10,10 @@ import {
   computeTDEE,
   computeWeighInStreak,
   getGoalRateInfo,
+  computeUserState,
+  computeNutritionTargets,
+  computeGoalVector,
+
   linearRegression,
 } from "./engine.js";
 
@@ -160,5 +164,24 @@ describe("measured body fat", () => {
     expect(scanned.startBfPct).toBe(14);
     expect(scanned.startWeight).toBeCloseTo(176, 0); // round-trips through kg
     expect(scanned.effectiveGoalWeight).not.toBe(estimated.effectiveGoalWeight);
+  });
+});
+
+describe("perform goal (small performance surplus, added for the phone onboarding)", () => {
+  const user = { weight: 180, height: 70, age: 28, sex: "male", level: "intermediate", goal: "perform", activity: "moderately_active" };
+  const state = computeUserState(user, [], null);
+  const t = computeNutritionTargets(user, state, true);
+
+  it("sits above maintenance but well below a bulk", () => {
+    const bulk = computeNutritionTargets({ ...user, goal: "bulk" }, computeUserState({ ...user, goal: "bulk" }, [], null), true);
+    const maintain = computeNutritionTargets({ ...user, goal: "maintain" }, computeUserState({ ...user, goal: "maintain" }, [], null), true);
+    expect(t.weeklyDelta).toBeGreaterThan(0);
+    expect(t.weeklyDelta).toBeLessThan(bulk.weeklyDelta);
+    expect(t.weeklyAvg).toBeGreaterThan(maintain.weeklyAvg);
+  });
+
+  it("has its own goal vector and rate info", () => {
+    expect(computeGoalVector("perform").performance).toBeGreaterThan(0.5);
+    expect(getGoalRateInfo("perform")).toMatchObject({ dir: 1 });
   });
 });

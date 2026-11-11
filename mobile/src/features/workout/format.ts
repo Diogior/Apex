@@ -18,9 +18,10 @@ export function formatRest(sec: number): string {
 }
 
 /** "Stop 2 reps short of failure" style guidance for a week. */
-export function effortLine(rir: { compound: number; isolation: number }, type: 'build' | 'deload' | 'peak'): string {
+export function effortLine(rir: { compound: number; isolation: number }, type: 'build' | 'deload' | 'peak', model: 'perSet' | 'mesoRamp' = 'mesoRamp'): string {
   if (type === 'deload') return 'Deload week: half the sets, light and crisp. Leave plenty in the tank so next phase starts fresh.';
   if (type === 'peak') return 'Peak week: lower volume to stay full and sharp. Nothing to failure.';
+  if (model === 'perSet') return 'Early sets 1–2 reps short of failure, last set of machine and isolation work to failure. Heavy barbell lifts always stop 1–2 short.';
   const reps = (n: number) => (n === 0 ? 'to failure' : `${n} rep${n === 1 ? '' : 's'} short of failure`);
   return `Big lifts ${reps(rir.compound)}, isolation work ${reps(rir.isolation)}.`;
 }

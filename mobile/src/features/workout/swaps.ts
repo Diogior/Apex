@@ -9,7 +9,7 @@ export function applySwaps(day: TrainingDay, swaps: Record<string, string>): Tra
       ...s,
       exercises: s.exercises.map((ex) => {
         const to = EXERCISES[swaps[ex.exerciseId]];
-        return to ? { ...ex, exerciseId: to.id, name: to.name, primary: to.primary } : ex;
+        return to ? { ...ex, exerciseId: to.id, name: to.name, primary: to.primary[0], primaryMuscles: to.primary, secondary: to.secondary, equipmentType: to.equipment, cues: to.cues } : ex;
       }),
     })),
   };

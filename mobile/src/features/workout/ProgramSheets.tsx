@@ -1,6 +1,6 @@
 import { Dimensions, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { PROGRAMS, STYLE_LABELS } from '@/domain';
+import { PROGRAMS, STYLE_LABELS, programDays } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Icon, Sheet, Text, haptics, type IconName } from '@/ui';
@@ -79,7 +79,7 @@ export function ProgramPickerSheet({ visible, onClose, currentId, onChoose }: { 
                   </Text>
                 </View>
                 <Text variant="caption" tone="secondary">
-                  {STYLE_LABELS[p.style]} · {LEVEL_LABEL[p.level]} · {p.days.length} days/week · {weeks} weeks
+                  {STYLE_LABELS[p.style]} · {LEVEL_LABEL[p.level]} · {programDays(p)} days/week · {weeks} weeks
                 </Text>
                 <Text variant="caption">{p.tagline}</Text>
               </View>

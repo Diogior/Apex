@@ -109,7 +109,7 @@ export function SetsSheet({ ex, onClose }: { ex: PrescribedExercise | null; onCl
                   {i + 1}
                 </Text>
                 <View style={[styles.td, { alignItems: 'flex-start' }]}>
-                  <Badge label={s.type} tone={s.type === 'RPS' ? 'purple' : 'neutral'} />
+                  <Badge label={s.type} tone={s.type === 'RPS' || s.type === 'DRP' ? 'purple' : 'neutral'} />
                 </View>
                 <Text variant="bodyStrong" style={styles.td}>
                   {formatReps(s.reps)}

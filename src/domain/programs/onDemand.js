@@ -85,17 +85,21 @@ export function getOnDemand(id) {
           slot: group.length === 1 ? label : `${label}${k + 1}`,
           exerciseId,
           name: ex.name,
-          primary: ex.primary,
+          primary: ex.primary[0],
+          primaryMuscles: ex.primary,
+          secondary: ex.secondary,
+          equipmentType: ex.equipment,
           role: ex.kind === "compound" ? "compound" : "isolation",
           tempo: "2/0/1/1",
-          sets: Array.from({ length: sets }, () => ({ type: "WRK", reps: r, restSec: group.length > 1 && !last ? 10 : restSec })),
+          cues: ex.cues,
+          sets: Array.from({ length: sets }, () => ({ type: "WRK", kind: "working", reps: r, restSec: group.length > 1 && !last ? 10 : restSec, countsTowardVolume: ex.kind !== "mobility" })),
         };
       }),
     };
   });
   const exercises = series.flatMap((x) => x.exercises.map((e) => EXERCISES[e.exerciseId]));
-  const muscles = [...new Set(exercises.map((e) => e.primary))].map((m) => MUSCLE_LABELS[m]);
-  const equipment = [...new Set(exercises.flatMap((e) => e.equipment))].filter((e) => e !== "bodyweight").map((e) => EQUIPMENT_LABELS[e]);
+  const muscles = [...new Set(exercises.map((e) => e.primary[0]))].map((m) => MUSCLE_LABELS[m]);
+  const equipment = [...new Set(exercises.flatMap((e) => e.needs))].filter((e) => e !== "bodyweight").map((e) => EQUIPMENT_LABELS[e]);
   return {
     key: s.id,
     title: s.title,

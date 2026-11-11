@@ -5,10 +5,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { startAuthListener } from '@/state/auth';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 import { font } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+startAuthListener();
 
 function Shell() {
   const { c, isDark } = useTheme();

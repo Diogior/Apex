@@ -1,12 +1,10 @@
 // Apex algorithm engine: body composition, energy, goal pacing and protocol decisions.
 // Moved out of App.jsx in Phase 0.
 
-import { getCanvasC } from "../styles/theme.js";
-
 // ─── CALCULATOR ───────────────────────────────────────────────────────────────
 
 export function calcProtocol({stageWeight, stageCalories, prepWeeks, sex, mode}) {
-  const C = getCanvasC(); // read the live theme at call time; there is no module-level C
+  // Phase colors are semantic names; the UI resolves them against its theme.
   const w = parseFloat(stageWeight), cal = parseFloat(stageCalories), wks = parseInt(prepWeeks)||16;
   const male = sex !== "female";
   const ceilF = male ? .10 : .08;
@@ -23,29 +21,29 @@ export function calcProtocol({stageWeight, stageCalories, prepWeeks, sex, mode})
   };
 
   const phases = mode==="maintenance" ? [
-    {key:"p1",dot:"p1",icon:"01",label:"Day 1–7",name:"Land at maintenance",color:C.green,
+    {key:"p1",dot:"p1",icon:"01",label:"Day 1–7",name:"Land at maintenance",color:"green",
       ...mk(mainCals,1.1,.24,target),
       desc:`Hit ${mainCals} kcal immediately — this is your full calculated TDEE for your target offseason weight. Insulin sensitivity is elevated post-prep, so even this surplus-free intake drives glycogen restoration faster than expected. Expect 2–4 lbs in 72 hours — that's glycogen, not fat.`},
-    {key:"p2",dot:"p2",icon:"02",label:"Week 2–4",name:"Stabilize & calibrate",color:C.accentInk,
+    {key:"p2",dot:"p2",icon:"02",label:"Week 2–4",name:"Stabilize & calibrate",color:"accent",
       ...mk(mainCals,1.0,.25,target),
       desc:`Hold maintenance for 3 full weeks to lock in your metabolic set point at the new bodyweight. 7-day weight average should be flat (±0.5 lbs). Gaining faster? Trim 100–150 kcals from carbs only. Losing? Add 100. The goal is a flat trendline at your target offseason weight.`},
-    {key:"p3",dot:"p3",icon:"03",label:"Week 5–12",name:"Anabolic window surplus",color:C.purple,
+    {key:"p3",dot:"p3",icon:"03",label:"Week 5–12",name:"Anabolic window surplus",color:"purple",
       ...mk(surplusCals,1.0,.25,target),
       desc:`Now enter a controlled lean surplus — ${surplusCals} kcal. Hormones are recovering, insulin sensitivity is still elevated, body is primed to partition nutrients toward muscle. Push training intensity hard. Acceptable gain rate: 0.3–0.5 lbs/wk. This is where post-show growth actually happens.`},
-    {key:"p4",dot:"p4",icon:"04",label:"Week 13+",name:"Sustained offseason",color:C.blue,
+    {key:"p4",dot:"p4",icon:"04",label:"Week 13+",name:"Sustained offseason",color:"blue",
       ...mk(surplusCals,1.0,.25,target),
       desc:`Hold your lean surplus through the offseason. Monitor the ${ceiling} lb ceiling — don't cross it. When you're 12–16 weeks out from your next show, drop to maintenance for 2 weeks, then enter prep. No cleanup phase. You're already stage-ready lean.`},
   ] : [
-    {key:"p1",dot:"p1",icon:"01",label:"Week 1–2",name:"Metabolic reset",color:C.purple,
+    {key:"p1",dot:"p1",icon:"01",label:"Week 1–2",name:"Metabolic reset",color:"purple",
       ...mk(rdBase,1.2,.22,w),
       desc:"Do NOT jump calories. Your metabolism is suppressed and insulin sensitivity is sky-high. Every single calorie is working harder than it ever did during prep — use that."},
-    {key:"p2",dot:"p2",icon:"02",label:"Week 3–6",name:"Reverse diet ramp",color:C.accentInk,
+    {key:"p2",dot:"p2",icon:"02",label:"Week 3–6",name:"Reverse diet ramp",color:"accent",
       ...mk(Math.round(rdBase+380),1.0,.23,target),
       desc:"Add +100 kcal every 7 days — primarily carbohydrates. Gaining more than 1 lb/wk? Pull back 100 kcals. The slower you go here, the leaner your offseason will be."},
-    {key:"p3",dot:"p3",icon:"03",label:"Week 7–12",name:"Anabolic window",color:C.green,
+    {key:"p3",dot:"p3",icon:"03",label:"Week 7–12",name:"Anabolic window",color:"green",
       ...mk(Math.round(rdBase+860),1.0,.25,target),
       desc:"Peak anabolic sensitivity. Push intensity in training. Add 1–2 refeed days per week. This is where the real offseason muscle is built."},
-    {key:"p4",dot:"p4",icon:"04",label:"Week 13+",name:"Sustained offseason",color:C.blue,
+    {key:"p4",dot:"p4",icon:"04",label:"Week 13+",name:"Sustained offseason",color:"blue",
       ...mk(Math.round(target*(male?17:15)),1.0,.25,target),
       desc:"Settled offseason TDEE. Weight gain should not exceed 0.3–0.5 lbs/wk. Hold here until 12–16 weeks before your next show — and you walk in already ready."},
   ];
@@ -210,6 +208,7 @@ export function computeGoalVector(goal) {
     contest:   { fatLoss: 0.90, muscleGain: 0.05, performance: 0.05 },
     maintain:  { fatLoss: 0.30, muscleGain: 0.30, performance: 0.40 },
     lifestyle: { fatLoss: 0.35, muscleGain: 0.35, performance: 0.30 },
+    perform:   { fatLoss: 0.15, muscleGain: 0.25, performance: 0.60 },
   };
   return vecs[goal] || vecs.bulk;
 }
@@ -252,6 +251,7 @@ export function computeNutritionTargets(user, userState, isTrainingDay = true, c
     contest:   { beginner:-4200, intermediate:-4200, advanced:-3500, competitor:-4550 },
     maintain:  { beginner:    0, intermediate:    0, advanced:     0, competitor:    0 },
     lifestyle: { beginner:    0, intermediate:    0, advanced:     0, competitor:    0 },
+    perform:   { beginner:  700, intermediate:  700, advanced:   525, competitor:  525 },
   };
   let weeklyDelta = ((WEEKLY_DELTA[goal] || WEEKLY_DELTA.bulk)[level] || 0) * ffmiScalar;
 
@@ -261,7 +261,7 @@ export function computeNutritionTargets(user, userState, isTrainingDay = true, c
   weeklyDelta += calAdjustment * 7;
 
   // ── Train-day calorie bonus (carb bump covers exercise glycogen demand) ───
-  const TRAIN_BONUS = { bulk: 150, cut: 100, recomp: 100, contest: 75, maintain: 0, lifestyle: 0 };
+  const TRAIN_BONUS = { bulk: 150, cut: 100, recomp: 100, contest: 75, maintain: 0, lifestyle: 0, perform: 125 };
   const trainBonus = TRAIN_BONUS[goal] || 0;
 
   // ── Solve for rest-day calories ───────────────────────────────────────────
@@ -294,7 +294,7 @@ export function computeNutritionTargets(user, userState, isTrainingDay = true, c
   trainCal = Math.max(trainCal, trainFloor);
 
   // ── Protein ───────────────────────────────────────────────────────────────
-  const P_COEFF = { bulk: 2.0, cut: 2.8, recomp: 2.5, contest: 3.0, maintain: 1.9, lifestyle: 1.8 };
+  const P_COEFF = { bulk: 2.0, cut: 2.8, recomp: 2.5, contest: 3.0, maintain: 1.9, lifestyle: 1.8, perform: 2.0 };
   const ageAdj  = (parseFloat(user.age) || 25) > 40 ? 0.3 : 0;
   const protein = Math.round(lbmKg * ((P_COEFF[goal] || 2.0) + ageAdj));
 
@@ -388,6 +388,7 @@ export function getGoalRateInfo(goal) {
     recomp:      { label:"Recomp rate",  min:-0.25, max: 0.25, dir: 0 },
     maintenance: { label:"Weight rate",  min:-0.25, max: 0.25, dir: 0 },
     contest:     { label:"Rate of loss", min:-1.5,  max:-0.75, dir:-1 },
+    perform:     { label:"Rate of gain", min: 0,    max: 0.5,  dir: 1 },
   };
   return map[goal] || null;
 }

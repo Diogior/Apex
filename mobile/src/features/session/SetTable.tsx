@@ -113,7 +113,7 @@ export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell,
                 {set.type === 'WRK' ? workNos[i] : ''}
               </Text>
               <View style={{ width: COLS.type, marginRight: space.sm }}>
-                <Badge label={set.type} active={active} tone={set.type === 'RPS' ? 'purple' : 'neutral'} />
+                <Badge label={set.type} active={active} tone={set.type === 'RPS' || set.type === 'DRP' ? 'purple' : 'neutral'} />
               </View>
               <Cell
                 label={`Set ${i + 1} reps`}

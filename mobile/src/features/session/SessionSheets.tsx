@@ -116,7 +116,7 @@ export function HistorySheet({ visible, ex, history, unit, onClose }: { visible:
 
 function SwapRow({ e, selected, onPress }: { e: CatalogExercise; selected: boolean; onPress: () => void }) {
   const { c } = useTheme();
-  const tags = [e.primary, ...e.secondary].slice(0, 3).map(muscle);
+  const tags = [...e.primary, ...e.secondary].slice(0, 3).map(muscle);
   return (
     <Pressable
       accessibilityRole="radio"
@@ -139,7 +139,7 @@ function SwapRow({ e, selected, onPress }: { e: CatalogExercise; selected: boole
             </View>
           ))}
           <Text variant="caption" tone="muted" style={{ fontSize: 11, alignSelf: 'center' }}>
-            {e.equipment.map((q) => EQUIPMENT_LABELS[q] ?? q).join(', ')}
+            {e.needs.map((q) => EQUIPMENT_LABELS[q] ?? q).join(', ')}
           </Text>
         </View>
       </View>
@@ -156,12 +156,16 @@ function SwapBody({ ex, canSwapAll, onSwap }: { ex: SessionExercise; canSwapAll:
   const current = EXERCISES[ex.exerciseId];
   const q = query.trim().toLowerCase();
   const pool = EXERCISE_LIST.filter((e) => e.id !== ex.exerciseId && e.kind !== 'mobility');
-  const matches = (e: CatalogExercise) => !q || e.name.toLowerCase().includes(q) || muscle(e.primary).toLowerCase().includes(q);
-  // Same muscle first, same movement type (compound/isolation) before the rest.
-  const recommended = pool
-    .filter((e) => e.primary === ex.primary && matches(e))
-    .sort((a, b) => Number(b.kind === current?.kind) - Number(a.kind === current?.kind) || b.stim - a.stim);
-  const others = q ? pool.filter((e) => e.primary !== ex.primary && matches(e)) : [];
+  const matches = (e: CatalogExercise) => !q || e.name.toLowerCase().includes(q) || e.primary.some((m) => muscle(m).toLowerCase().includes(q));
+  // The exercise's own substitutes first, then the same muscle and movement pattern, then the same muscle.
+  const subs = current?.substitutes ?? [];
+  const rank = (e: CatalogExercise) => {
+    const i = subs.indexOf(e.id);
+    if (i >= 0) return i;
+    return 100 + (e.pattern === current?.pattern ? 0 : 50) - e.stim;
+  };
+  const recommended = pool.filter((e) => (subs.includes(e.id) || e.primary[0] === ex.primary) && matches(e)).sort((a, b) => rank(a) - rank(b));
+  const others = q ? pool.filter((e) => !recommended.includes(e) && matches(e)) : [];
 
   return (
     <View style={{ gap: space.md, paddingTop: space.sm }}>
@@ -375,7 +379,7 @@ export function InfoSheet({ visible, ex, onClose }: { visible: boolean; ex: Sess
               <Text variant="label" tone="secondary">
                 Equipment
               </Text>
-              <Text variant="body">{info.equipment.map((q) => EQUIPMENT_LABELS[q] ?? q).join(', ')}</Text>
+              <Text variant="body">{info.needs.map((q) => EQUIPMENT_LABELS[q] ?? q).join(', ')}</Text>
             </View>
           )}
           <Button label="Close" variant="secondary" onPress={onClose} />

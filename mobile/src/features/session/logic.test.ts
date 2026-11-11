@@ -9,7 +9,9 @@ import {
   findPRs,
   logSet,
   moveCursor,
-  nextLoad,
+  realWarmups,
+  setFeedback,
+  targetFor,
   pause,
   reorderSeries,
   restLeftSec,
@@ -170,15 +172,18 @@ describe('editing', () => {
 });
 
 describe('progression and records', () => {
-  const ex = { primary: 'quads', role: 'compound' as const };
   const set = (reps: number, weightKg: number) => ({ type: 'WRK' as const, reps, weightKg });
 
-  it('adds load once every working set hits the top of the range', () => {
-    expect(nextLoad(ex, { min: 6, max: 10 }, [set(10, 100), set(10, 100)], 'kg')).toMatchObject({ kind: 'up', weight: 105 });
-    expect(nextLoad({ primary: 'chest', role: 'compound' }, { min: 6, max: 10 }, [set(10, 100)], 'kg')?.weight).toBe(102.5);
-    expect(nextLoad(ex, { min: 6, max: 10 }, [set(10, 100), set(8, 100)], 'kg')?.kind).toBe('reps');
-    expect(nextLoad(ex, { min: 6, max: 10 }, [set(10, 100), set(4, 100)], 'kg')?.kind).toBe('hold');
-    expect(nextLoad(ex, { min: 6, max: 10 }, [set(10, 100)], 'lbs')).toMatchObject({ kind: 'up', weight: 230.5 });
+  it('progresses with the shared rules: smallest jump, smaller still in a cut, fixed reps below 8', () => {
+    const bench = { sets: [W({ min: 6, max: 10 })], equipmentType: 'barbell', exerciseId: 'barbell_bench_press' };
+    expect(targetFor(bench, [set(10, 100), set(10, 100)], 'kg', 'bulk')).toMatchObject({ kind: 'up', load: 102.5 });
+    expect(targetFor(bench, [set(10, 100), set(10, 100)], 'kg', 'cut')).toMatchObject({ kind: 'up', load: 101 });
+    expect(targetFor(bench, [set(10, 100), set(8, 100)], 'kg', 'bulk')?.kind).toBe('reps');
+    expect(targetFor(bench, [set(10, 100), set(4, 100)], 'kg', 'bulk')?.kind).toBe('hold');
+    expect(targetFor(bench, [set(10, 100)], 'lbs', 'bulk')).toMatchObject({ kind: 'up', load: 225.5 });
+    const top = { sets: [W({ min: 5, max: 5 })], equipmentType: 'barbell', exerciseId: 'back_squat' };
+    expect(targetFor(top, [set(5, 140)], 'kg', 'bulk')).toMatchObject({ kind: 'up', load: 142.5 });
+    expect(targetFor(bench, [set(8, 100)], 'kg', 'bulk', [set(8, 100)])?.kind).toBe('technique');
   });
 
   const record = (ts: number, reps: number, weightKg: number): WorkoutRecord => ({
@@ -207,6 +212,20 @@ describe('progression and records', () => {
     expect(findPRs(record(2, 8, 90), [record(1, 8, 95)])).toEqual([]);
   });
 
+  it('sizes warm-ups from the real e1RM once there is history', () => {
+    // Last time 10 × 80 kg → target 82.5 kg; e1RM 107 → 77% → 3 warm-ups for a cold compound.
+    const s = realWarmups(fresh(), [record(1, 10, 80)], 'kg');
+    expect(s.series[0].exercises[0].sets.filter((x) => x.type === 'WRM')).toHaveLength(3);
+    // No history for the flies: the plan's sets stay as they were.
+    expect(s.series[1].exercises[0].sets).toHaveLength(2);
+  });
+
+  it('stores per-exercise feedback in the record', () => {
+    let s = setFeedback(fresh(), 'e0', { tension: 3, pump: 2, jointPain: 0 });
+    s = logSet(s, { uid: 'e0', set: 1 }, 0, { suggestedWeight: '60' });
+    expect(toRecord(s, 1000, null, 'kg').exercises[0].feedback).toEqual({ tension: 3, pump: 2, jointPain: 0 });
+  });
+
   it('records logged sets in kg and summarises the workout', () => {
     let s = fresh();
     s = setField(s, { uid: 'e0', set: 1 }, 'weight', '220');
@@ -215,9 +234,9 @@ describe('progression and records', () => {
     const r = toRecord(s, 301_000, 8, 'lbs');
     expect(r.durationSec).toBe(300);
     expect(r.exercises).toHaveLength(1);
-    expect(r.exercises[0].sets[0]).toEqual({ type: 'WRK', reps: 10, weightKg: 99.79 });
+    expect(r.exercises[0].sets[0]).toMatchObject({ type: 'WRK', reps: 10, weightKg: 99.79, techniqueStandard: true });
     const sum = summarize(s, r, [], 'lbs');
     expect(sum).toMatchObject({ minutes: 5, sets: 1, volumeKg: 998, effort: 8 });
-    expect(sum.next[0].text).toMatch(/^Same weight, chase 10 reps|^\+5 lbs/);
+    expect(sum.next[0].text).toMatch(/^\+5 lbs next time/);
   });
 });

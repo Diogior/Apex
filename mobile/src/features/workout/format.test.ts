@@ -19,5 +19,6 @@ describe('workout display helpers', () => {
     expect(effortLine({ compound: 2, isolation: 1 }, 'build')).toBe('Big lifts 2 reps short of failure, isolation work 1 rep short of failure.');
     expect(effortLine({ compound: 1, isolation: 0 }, 'build')).toContain('isolation work to failure');
     expect(effortLine({ compound: 4, isolation: 3 }, 'deload')).toMatch(/^Deload week/);
+    expect(effortLine({ compound: 1, isolation: 0 }, 'build', 'perSet')).toMatch(/last set .* to failure/);
   });
 });

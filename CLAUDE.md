@@ -81,7 +81,12 @@ Use APEX branding and write all copy fresh. Use placeholder images, clips and pr
 
 ## Programs
 
-Base Camp, The Ascent, Ridgeline, Summit (Physique) · Bedrock, Altitude (Performance) · Final Ascent, Summit Day (Show Prep). Phases are named in the same climbing theme. Plans are deterministic, so they are regenerated from settings rather than stored.
+Base Camp, The Ascent, Ridgeline, Summit (Physique) · Bedrock, Altitude (Performance) · Crux (specialization) · Final Ascent, Summit Day (Show Prep). Phases are named in the same climbing theme. Plans are deterministic, so they are regenerated from settings rather than stored.
+
+**Training logic follows [docs/APEX_TRAINING_SPEC.md](docs/APEX_TRAINING_SPEC.md)**, the coach's spec.
+- Every tunable number lives in `src/domain/programs/trainingConfig.js`; change values there, not in the logic.
+- Defaults the spec leaves open are marked `// COACH DECISION:`.
+- The audit of the old generator against the spec is in [docs/training-audit.md](docs/training-audit.md).
 
 ## Commands
 

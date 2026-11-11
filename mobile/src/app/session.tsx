@@ -21,6 +21,7 @@ import {
   sameRef,
   screenOrder,
   setField,
+  setFeedback,
   setNote,
   setOrder,
   skipRest,
@@ -34,6 +35,8 @@ import {
   type Summary,
 } from '@/features/session/logic';
 import { FinishSheet, HistorySheet, InfoSheet, NotesSheet, RearrangeSheet, SettingsSheet, SwapSheet, TipSheet, formatClock } from '@/features/session/SessionSheets';
+import { WarmupRow, feedbackHistory } from '@/features/session/Feedback';
+import { shouldSuggestSwap } from '@/domain';
 import type { Editing } from '@/features/session/SetTable';
 import { SummaryView } from '@/features/session/SummaryView';
 import { useNow } from '@/features/session/useNow';
@@ -170,7 +173,7 @@ export default function SessionScreen() {
     }
     haptics.success();
     if (sameRef(editing?.ref, ref)) setEditing(null);
-    update((x) => logSet(x, ref, Date.now(), { autoRest, suggestedWeight: suggestWeight(ex, ref.set, history, unit) }));
+    update((x) => logSet(x, ref, Date.now(), { autoRest, suggestedWeight: suggestWeight(ex, ref.set, history, unit, s.phase) }));
   };
 
   const step = (delta: number) => {
@@ -207,6 +210,10 @@ export default function SessionScreen() {
     ]);
 
   const currentUid = s.cursor?.uid ?? setOrder(s)[0]?.uid;
+  // §8.4: two sessions in a row of joint pain or low tension → nudge towards Swap.
+  const swapHints = Object.fromEntries(
+    s.series.flatMap((x) => x.exercises).map((ex) => [ex.exerciseId, shouldSuggestSwap(feedbackHistory(history, ex.exerciseId))]),
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -242,6 +249,7 @@ export default function SessionScreen() {
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: (editing ? PAD_HEIGHT : 110) + insets.bottom + space.xl }}>
+        {s.generalWarmup ? <WarmupRow text={s.generalWarmup} done={!!s.warmupDone} onToggle={() => update((x) => ({ ...x, warmupDone: !x.warmupDone }))} /> : null}
         {s.series.map((series) =>
           series.exercises.map((ex, k) => (
             <View
@@ -257,7 +265,9 @@ export default function SessionScreen() {
                 editing={editing}
                 rest={restView}
                 unit={unit}
-                suggestions={ex.sets.map((_, i) => suggestWeight(ex, i, history, unit))}
+                suggestions={ex.sets.map((_, i) => suggestWeight(ex, i, history, unit, s.phase))}
+                swapHint={swapHints[ex.exerciseId] ?? null}
+                onFeedback={(fb) => update((x) => setFeedback(x, ex.uid, fb))}
                 onCell={editCell}
                 onLog={log}
                 onRestAdjust={(d) => update((x) => adjustRest(x, d, Date.now()))}
@@ -312,7 +322,7 @@ export default function SessionScreen() {
         onSwap={(e, all) => {
           if (!targetEx) return;
           if (all) useProgramStore.getState().setSwap(targetEx.exerciseId, e.id);
-          update((x) => swapExercise(x, targetEx.uid, { id: e.id, name: e.name, primary: e.primary }));
+          update((x) => swapExercise(x, targetEx.uid, { id: e.id, name: e.name, primary: e.primary[0], equipment: e.equipment, cues: e.cues }));
           haptics.success();
           closeSheet();
         }}

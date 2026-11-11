@@ -104,6 +104,15 @@ export default function WorkoutDetail() {
             </Card>
           </View>
 
+          {day.warmup ? (
+            <View style={[styles.effort, { borderTopWidth: 0, paddingTop: 0 }]}>
+              <Icon name="timer" size={15} color={c.textSecondary} />
+              <Text variant="caption" tone="secondary" style={{ flex: 1 }}>
+                {`General warm-up: ${day.warmup.text}`}
+              </Text>
+            </View>
+          ) : null}
+
           {day.series.map((s) => (
             <SeriesBlock key={s.label} series={s} onOpen={setOpen} />
           ))}

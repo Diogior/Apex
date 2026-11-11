@@ -3671,6 +3671,8 @@ function PostPrepScreen({user}) {
   const cfg = MODES[mode];
   const activeCfg = protocol ? (MODES[protocol.mode]||cfg) : cfg;
 
+  // calcProtocol phases carry semantic color names (older saved protocols hold hex, which passes through).
+  const phaseColor = (col) => ({green:C.green, accent:C.accentInk, purple:C.purple, blue:C.blue}[col] || col);
   const rulesR = [
     {text:<><strong>Never binge post-show.</strong> The 24–48hr window is not a free pass. One uncontrolled refeed spikes adipocytes and triggers fat gain that takes months to undo.</>},
     {text:<><strong>Add +100 kcal weekly — carbs first.</strong> Every increment comes primarily from carbohydrates. Gaining more than 1 lb/wk? Cut the increment in half.</>},
@@ -3821,7 +3823,7 @@ function PostPrepScreen({user}) {
           <div className="ptabs">
             {protocol.phases.map((ph,i)=>(
               <div key={ph.key} className="ptab" onClick={()=>setActivePhase(i)}
-                style={{background:activePhase===i?ph.color:C.surface,borderColor:activePhase===i?ph.color:C.border,color:activePhase===i?"#080A0C":C.faint}}>
+                style={{background:activePhase===i?phaseColor(ph.color):C.surface,borderColor:activePhase===i?phaseColor(ph.color):C.border,color:activePhase===i?"#080A0C":C.faint}}>
                 {ph.label}
               </div>
             ))}
@@ -3831,11 +3833,11 @@ function PostPrepScreen({user}) {
           {(()=>{
             const ph=protocol.phases[activePhase];
             return (
-              <div style={{margin:"0 24px 20px",background:C.surface,border:`1px solid ${ph.color}40`,borderRadius:16,padding:20,borderLeft:`3px solid ${ph.color}`}}>
+              <div style={{margin:"0 24px 20px",background:C.surface,border:`1px solid ${phaseColor(ph.color)}40`,borderRadius:16,padding:20,borderLeft:`3px solid ${phaseColor(ph.color)}`}}>
                 <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:14}}>
-                  <span style={{fontFamily:"var(--font-display)", fontWeight:700,fontSize:16,color:ph.color,opacity:.7}}>{ph.icon}</span>
-                  <div style={{flex:1}}><div style={{fontSize:12,color:ph.color,}}>{ph.label}</div><div style={{fontFamily:"var(--font-display)", fontWeight:700,fontSize:20,}}>{ph.name}</div></div>
-                  <div style={{textAlign:"right"}}><div style={{fontFamily:"var(--font-display)", fontWeight:700,fontSize:28,color:ph.color}}>{ph.cals}</div><div style={{fontSize:12,color:C.muted}}>kcal/day</div></div>
+                  <span style={{fontFamily:"var(--font-display)", fontWeight:700,fontSize:16,color:phaseColor(ph.color),opacity:.7}}>{ph.icon}</span>
+                  <div style={{flex:1}}><div style={{fontSize:12,color:phaseColor(ph.color),}}>{ph.label}</div><div style={{fontFamily:"var(--font-display)", fontWeight:700,fontSize:20,}}>{ph.name}</div></div>
+                  <div style={{textAlign:"right"}}><div style={{fontFamily:"var(--font-display)", fontWeight:700,fontSize:28,color:phaseColor(ph.color)}}>{ph.cals}</div><div style={{fontSize:12,color:C.muted}}>kcal/day</div></div>
                 </div>
                 <MacroRing protein={ph.p} carbs={ph.c} fat={ph.f} calories={ph.cals}/>
                 <div style={{marginTop:14,paddingTop:12,borderTop:`1px solid ${C.border}`,fontSize:13,color:C.faint,lineHeight:1.6}}>{ph.desc}</div>
@@ -3857,7 +3859,7 @@ function PostPrepScreen({user}) {
                     <span className="pi-tag" style={{background:`${C.accent}12`,color:C.accentInk}}>P: {ph.p}g</span>
                     <span className="pi-tag" style={{background:`${C.green}12`,color:C.green}}>C: {ph.c}g</span>
                     <span className="pi-tag" style={{background:`${C.blue}12`,color:C.blue}}>F: {ph.f}g</span>
-                    <span className="pi-tag" style={{background:`${ph.color}12`,color:ph.color}}>{ph.cals} kcal</span>
+                    <span className="pi-tag" style={{background:`${phaseColor(ph.color)}12`,color:phaseColor(ph.color)}}>{ph.cals} kcal</span>
                   </div>
                   <div className="pi-desc">{ph.desc}</div>
                 </div>

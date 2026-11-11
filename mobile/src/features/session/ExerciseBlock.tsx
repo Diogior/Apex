@@ -4,7 +4,9 @@ import { summarizeSets } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Badge, Chip, Icon, Text } from '@/ui';
-import type { SessionExercise, SessionSeries } from './logic';
+import type { FeedbackEntry } from '@/domain';
+import { FeedbackRow } from './Feedback';
+import { exerciseDone, type SessionExercise, type SessionSeries } from './logic';
 import { SetTable } from './SetTable';
 
 export type ExerciseAction = 'tip' | 'history' | 'swap' | 'rearrange' | 'notes';
@@ -27,10 +29,13 @@ type Props = Omit<React.ComponentProps<typeof SetTable>, 'ex'> & {
   onAction: (a: ExerciseAction) => void;
   /** Where the set table starts inside this block, for scrolling to a row. */
   onTableLayout: (y: number) => void;
+  /** Recent feedback says this exercise isn't working (§8.4). */
+  swapHint: 'joint' | 'tension' | null;
+  onFeedback: (fb: FeedbackEntry) => void;
 };
 
 /** One exercise in the logger: header, action chips and the set table. */
-export function ExerciseBlock({ ex, series, first, onAction, onTableLayout, ...table }: Props) {
+export function ExerciseBlock({ ex, series, first, onAction, onTableLayout, swapHint, onFeedback, ...table }: Props) {
   const { c } = useTheme();
   const kind = KIND_LABEL[series.kind];
   const grouped = !!kind;
@@ -66,6 +71,14 @@ export function ExerciseBlock({ ex, series, first, onAction, onTableLayout, ...t
           <Chip key={a.id} icon={a.icon} label={a.id === 'notes' && ex.note ? 'Notes •' : a.label} onPress={() => onAction(a.id)} />
         ))}
       </ScrollView>
+      {swapHint ? (
+        <View style={[styles.pad, styles.hint, { backgroundColor: c.accentYellow + '1A' }]}>
+          <Icon name="info" size={13} color={c.accentYellow} />
+          <Text variant="caption" color={c.accentYellow} style={{ flex: 1 }}>
+            {swapHint === 'joint' ? 'Joint pain the last two times. Worth swapping it.' : 'You felt it in the wrong place twice. Try a swap.'}
+          </Text>
+        </View>
+      ) : null}
       {ex.note ? (
         <Text variant="caption" tone="secondary" numberOfLines={2} style={styles.pad}>
           “{ex.note}”
@@ -74,11 +87,13 @@ export function ExerciseBlock({ ex, series, first, onAction, onTableLayout, ...t
       <View onLayout={(e) => onTableLayout(e.nativeEvent.layout.y)}>
         <SetTable ex={ex} {...table} />
       </View>
+      {exerciseDone(ex) ? <FeedbackRow value={ex.feedback} onChange={onFeedback} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: space.lg },
+  hint: { flexDirection: 'row', gap: space.sm, alignItems: 'center', paddingVertical: space.sm, marginHorizontal: space.lg, borderRadius: radius.chip },
   thumb: { width: 64, height: 64, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,8 +1,25 @@
 // Live workout session: pure state transitions and workout maths (unit-tested).
-// The maths follows the web app's domain/workout.js (Epley e1RM, double
-// progression, PRs that never count a first-ever lift) and adds kg support.
+// Progression, PRs and warm-ups come from the shared training logic
+// (src/domain/programs, docs/APEX_TRAINING_SPEC.md §4 and §8).
 // Weights are typed in the user's unit and stored in history as kg.
-import type { PrescribedExercise, PrescribedSet, Reps, Series, SetType, TrainingDay } from '@/domain';
+import {
+  EXERCISES,
+  e1rm,
+  findPRs as domainPRs,
+  markWarm,
+  nextTarget,
+  warmupSets,
+  type FeedbackEntry,
+  type PrescribedExercise,
+  type PrescribedSet,
+  type Reps,
+  type Series,
+  type SetType,
+  type TrainingDay,
+  type TrainingPhase,
+} from '@/domain';
+
+export { e1rm };
 
 export type Unit = 'kg' | 'lbs';
 export type Field = 'reps' | 'weight';
@@ -17,8 +34,14 @@ export type SessionExercise = {
   primary: string;
   role: PrescribedExercise['role'];
   tempo: string;
+  /** Spec equipment type (barbell, dumbbell, machine…), for load increments. */
+  equipmentType?: string;
+  cues?: string[];
+  interSetStretchSec?: number;
   sets: SessionSet[];
   note: string;
+  /** Post-exercise rating (§8.4). */
+  feedback?: FeedbackEntry;
   swappedFrom?: string;
 };
 export type SessionSeries = { label: string; kind: Series['kind']; exercises: SessionExercise[] };
@@ -39,10 +62,24 @@ export type Session = {
   rest: Rest | null;
   /** Rest left when the session was paused, in ms. */
   restPausedLeft: number | null;
+  /** Training phase, for progression (cut caps load jumps). */
+  phase?: TrainingPhase;
+  /** The once-per-session general warm-up (§4.1) and whether it's ticked. */
+  generalWarmup?: string;
+  warmupDone?: boolean;
 };
 
-export type HistorySet = { type: SetType; reps: number; weightKg: number };
-export type HistoryExercise = { exerciseId: string; name: string; primary: string; role: SessionExercise['role']; sets: HistorySet[]; note?: string };
+export type HistorySet = { type: SetType; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean };
+export type HistoryExercise = {
+  exerciseId: string;
+  name: string;
+  primary: string;
+  role: SessionExercise['role'];
+  equipmentType?: string;
+  sets: HistorySet[];
+  note?: string;
+  feedback?: FeedbackEntry;
+};
 export type WorkoutRecord = {
   id: string;
   ref: string;
@@ -55,11 +92,15 @@ export type WorkoutRecord = {
 };
 
 const LB_PER_KG = 2.20462;
-const LOWER_BODY = new Set(['quads', 'hams', 'glutes']);
 
 // ── Building and walking a session ───────────────────────────────────────────
 
-export function createSession(day: TrainingDay, meta: { id: string; context: string; source: SessionSource }, now: number): Session {
+export function createSession(
+  day: TrainingDay,
+  meta: { id: string; context: string; source: SessionSource; phase?: TrainingPhase },
+  now: number,
+  opts: { history?: WorkoutRecord[]; unit?: Unit } = {},
+): Session {
   let n = 0;
   const series = day.series.map((s) => ({
     label: s.label,
@@ -72,12 +113,58 @@ export function createSession(day: TrainingDay, meta: { id: string; context: str
       primary: ex.primary,
       role: ex.role,
       tempo: ex.tempo,
+      equipmentType: ex.equipmentType ?? EXERCISES[ex.exerciseId]?.equipment,
+      cues: ex.cues,
+      interSetStretchSec: ex.interSetStretchSec,
       note: '',
       sets: ex.sets.map((set) => ({ ...set, log: { reps: '', weight: '', done: false } })),
     })),
   }));
-  const session: Session = { ...meta, title: day.title, startedAt: now, pausedAt: null, pausedMs: 0, series, cursor: null, rest: null, restPausedLeft: null };
+  const base: Session = {
+    ...meta,
+    title: day.title,
+    startedAt: now,
+    pausedAt: null,
+    pausedMs: 0,
+    series,
+    cursor: null,
+    rest: null,
+    restPausedLeft: null,
+    generalWarmup: day.warmup?.text,
+    warmupDone: false,
+  };
+  const session = opts.history?.length ? realWarmups(base, opts.history, opts.unit ?? 'kg') : base;
   return { ...session, cursor: setOrder(session)[0] ?? null };
+}
+
+/**
+ * With history, size each exercise's warm-ups from its real e1RM and today's target
+ * load (§4.2) instead of the plan's estimate. Exercises with no history keep the plan's.
+ */
+export function realWarmups(s: Session, history: WorkoutRecord[], unit: Unit): Session {
+  const warm = new Set<string>();
+  const phase = s.phase ?? 'maintain';
+  return {
+    ...s,
+    series: s.series.map((series) => ({
+      ...series,
+      exercises: series.exercises.map((ex) => {
+        const cat = EXERCISES[ex.exerciseId];
+        if (!cat) return ex;
+        const last = exerciseHistory(history, ex.exerciseId, 1)[0];
+        const work = ex.sets.filter((x) => x.type !== 'WRM');
+        const target = last ? targetFor(ex, last.sets, unit, phase)?.load : undefined;
+        const best = last ? fromKg(last.bestE1rmKg, unit) : 0;
+        let sets = ex.sets;
+        if (target && best) {
+          const ramp = warmupSets(cat, { firstWorkingLoad: target, e1RM: best }, warm).map((w) => ({ ...w, log: { reps: '', weight: '', done: false } }));
+          sets = [...ramp, ...work];
+        }
+        markWarm(cat, warm);
+        return { ...ex, sets };
+      }),
+    })),
+  };
 }
 
 /**
@@ -199,6 +286,14 @@ export function setNote(s: Session, uid: string, note: string): Session {
   return mapExercise(s, uid, (ex) => ({ ...ex, note }));
 }
 
+/** Record how an exercise felt (§8.4). */
+export function setFeedback(s: Session, uid: string, feedback: FeedbackEntry): Session {
+  return mapExercise(s, uid, (ex) => ({ ...ex, feedback }));
+}
+
+/** True once every set of an exercise is logged (when the feedback prompt shows). */
+export const exerciseDone = (ex: SessionExercise) => ex.sets.length > 0 && ex.sets.every((x) => x.log.done || x.type !== 'WRK');
+
 // ── Timers ───────────────────────────────────────────────────────────────────
 
 export function elapsedSec(s: Session, now: number): number {
@@ -238,12 +333,15 @@ export function resume(s: Session, now: number): Session {
 // ── Editing the workout ──────────────────────────────────────────────────────
 
 /** Replace one exercise. Logged sets stay; weights typed for the old exercise on open sets are cleared. */
-export function swapExercise(s: Session, uid: string, ex: { id: string; name: string; primary: string }): Session {
+export function swapExercise(s: Session, uid: string, ex: { id: string; name: string; primary: string; equipment?: string; cues?: string[] }): Session {
   return mapExercise(s, uid, (old) => ({
     ...old,
     exerciseId: ex.id,
     name: ex.name,
     primary: ex.primary,
+    equipmentType: ex.equipment ?? old.equipmentType,
+    cues: ex.cues ?? old.cues,
+    feedback: undefined,
     swappedFrom: old.swappedFrom ?? old.exerciseId,
     sets: old.sets.map((set) => (set.log.done ? set : { ...set, log: { ...set.log, weight: '' } })),
   }));
@@ -279,37 +377,7 @@ export function formatWeight(w: number): string {
   return String(Math.round(w * 10) / 10);
 }
 
-/** Epley estimated 1-rep max, as the web app computes it. */
-export function e1rm(weight: number, reps: number): number {
-  if (!weight || !reps) return 0;
-  return Math.round(weight * (1 + reps / 30));
-}
-
 const working = (sets: HistorySet[]) => sets.filter((x) => x.type !== 'WRM' && x.weightKg > 0 && x.reps > 0);
-
-function increment(primary: string, role: SessionExercise['role'], unit: Unit) {
-  const lower = role !== 'isolation' && LOWER_BODY.has(primary);
-  return unit === 'kg' ? (lower ? 5 : 2.5) : lower ? 10 : 5;
-}
-
-export type NextLoad = { kind: 'up' | 'hold' | 'reps'; weight: number; text: string };
-
-/**
- * Double progression: once every working set reaches the top of the range, add
- * load (5 kg / 10 lb for lower-body compounds, 2.5 kg / 5 lb otherwise).
- */
-export function nextLoad(ex: { primary: string; role: SessionExercise['role'] }, range: { min: number; max: number } | null, sets: HistorySet[], unit: Unit): NextLoad | null {
-  const done = working(sets);
-  if (!range || !done.length) return null;
-  const weight = half(fromKg(Math.max(...done.map((x) => x.weightKg)), unit));
-  const w = formatWeight(weight);
-  if (done.every((x) => x.reps >= range.max)) {
-    const inc = increment(ex.primary, ex.role, unit);
-    return { kind: 'up', weight: weight + inc, text: `+${inc} ${unit} next time (${formatWeight(weight + inc)} ${unit})` };
-  }
-  if (done.some((x) => x.reps < range.min)) return { kind: 'hold', weight, text: `Hold ${w} ${unit} and build back to ${range.min}+ reps` };
-  return { kind: 'reps', weight, text: `Same weight, chase ${range.max} reps` };
-}
 
 /** Converted weights land on the nearest 0.5 so 60 kg doesn't show as 132.2772 lb. */
 const half = (w: number) => Math.round(w * 2) / 2;
@@ -318,6 +386,27 @@ const half = (w: number) => Math.round(w * 2) / 2;
 export function workingRange(sets: PrescribedSet[]): { min: number; max: number } | null {
   const r = sets.find((x) => x.type === 'WRK')?.reps;
   return r && r !== 'AMRAP' && 'min' in r ? r : null;
+}
+
+/** History sets in the caller's unit, for the shared progression rules. */
+const inUnit = (sets: HistorySet[], unit: Unit) => sets.map((x) => ({ type: x.type, kind: x.kind, reps: x.reps, load: half(fromKg(x.weightKg, unit)), techniqueStandard: x.techniqueStandard }));
+
+/**
+ * Next-session target for an exercise from its logged sets (§8.1): double
+ * progression at 8+ reps, fixed rep targets below that, a technique cue when stalled,
+ * and smaller jumps in a cut.
+ */
+export function targetFor(
+  ex: { sets: PrescribedSet[]; equipmentType?: string; exerciseId: string },
+  sets: HistorySet[],
+  unit: Unit,
+  phase: TrainingPhase,
+  previous: HistorySet[] | null = null,
+) {
+  const range = workingRange(ex.sets);
+  if (!range) return null;
+  const equipment = ex.equipmentType ?? EXERCISES[ex.exerciseId]?.equipment ?? 'barbell';
+  return nextTarget({ repRange: [range.min, range.max], equipment, phase, unit }, inUnit(sets, unit), previous ? inUnit(previous, unit) : null);
 }
 
 // ── History ──────────────────────────────────────────────────────────────────
@@ -340,10 +429,10 @@ export function exerciseHistory(history: WorkoutRecord[], exerciseId: string, li
  * Weight to pre-fill a set from last time: the progression target for working
  * sets, and that load × the warm-up percentage (rounded to a loadable weight) for warm-ups.
  */
-export function suggestWeight(ex: SessionExercise, setIndex: number, history: WorkoutRecord[], unit: Unit): string | null {
-  const last = exerciseHistory(history, ex.exerciseId, 1)[0];
+export function suggestWeight(ex: SessionExercise, setIndex: number, history: WorkoutRecord[], unit: Unit, phase: TrainingPhase = 'maintain'): string | null {
+  const [last, prev] = exerciseHistory(history, ex.exerciseId, 2);
   if (!last) return null;
-  const target = nextLoad(ex, workingRange(ex.sets), last.sets, unit)?.weight ?? null;
+  const target = targetFor(ex, last.sets, unit, phase, prev?.sets ?? null)?.load ?? null;
   const set = ex.sets[setIndex];
   if (!target || !set) return null;
   if (set.type === 'WRM') return formatWeight(roundLoad(target * (set.loadPct ?? 0.5), unit));
@@ -358,10 +447,19 @@ export function toRecord(s: Session, now: number, effort: number | null, unit: U
         name: ex.name,
         primary: ex.primary,
         role: ex.role,
+        equipmentType: ex.equipmentType,
         note: ex.note || undefined,
+        feedback: ex.feedback,
         sets: ex.sets
           .filter((x) => x.log.done && Number(x.log.reps) > 0)
-          .map((x) => ({ type: x.type, reps: Number(x.log.reps), weightKg: Math.round(toKg(Number(x.log.weight) || 0, unit) * 100) / 100 })),
+          .map((x) => ({
+            type: x.type,
+            kind: x.kind,
+            reps: Number(x.log.reps),
+            weightKg: Math.round(toKg(Number(x.log.weight) || 0, unit) * 100) / 100,
+            // COACH DECISION: every logged set meets the standard until the logger gets a toggle.
+            techniqueStandard: true,
+          })),
       }))
       .filter((ex) => ex.sets.length > 0),
   );
@@ -370,25 +468,17 @@ export function toRecord(s: Session, now: number, effort: number | null, unit: U
 
 export type PR = { name: string; e1rmKg: number; previousKg: number; weightKg: number; reps: number };
 
-/** Exercises where this workout beat every earlier e1RM. A first-ever lift sets a baseline, not a record. */
+/** Exercises where this workout beat every earlier e1RM (§8.3, shared rule). Loads in kg. */
 export function findPRs(record: WorkoutRecord, prior: WorkoutRecord[]): PR[] {
-  const best: Record<string, number> = {};
-  for (const r of prior) for (const ex of r.exercises) for (const x of working(ex.sets)) best[ex.exerciseId] = Math.max(best[ex.exerciseId] ?? 0, e1rm(x.weightKg, x.reps));
-  const prs: PR[] = [];
-  for (const ex of record.exercises) {
-    const sets = working(ex.sets);
-    if (!sets.length || !(ex.exerciseId in best)) continue;
-    const top = sets.reduce((a, x) => (e1rm(x.weightKg, x.reps) > e1rm(a.weightKg, a.reps) ? x : a));
-    const value = e1rm(top.weightKg, top.reps);
-    if (value > best[ex.exerciseId]) prs.push({ name: ex.name, e1rmKg: value, previousKg: best[ex.exerciseId], weightKg: top.weightKg, reps: top.reps });
-  }
-  return prs;
+  const asLoad = (r: WorkoutRecord) => r.exercises.map((ex) => ({ exerciseId: ex.exerciseId, name: ex.name, sets: ex.sets.map((x) => ({ ...x, load: x.weightKg })) }));
+  return domainPRs(asLoad(record), prior.map((r) => ({ exercises: asLoad(r) }))).map((p) => ({ name: p.name, e1rmKg: p.e1rm, previousKg: p.previous, weightKg: p.load, reps: p.reps }));
 }
 
 export type Summary = { minutes: number; sets: number; volumeKg: number; prs: PR[]; next: { name: string; text: string }[]; effort: number | null };
 
 export function summarize(s: Session, record: WorkoutRecord, prior: WorkoutRecord[], unit: Unit): Summary {
-  const ranges = Object.fromEntries(s.series.flatMap((x) => x.exercises).map((ex) => [ex.exerciseId, workingRange(ex.sets)]));
+  const byId = Object.fromEntries(s.series.flatMap((x) => x.exercises).map((ex) => [ex.exerciseId, ex]));
+  const phase = s.phase ?? 'maintain';
   return {
     minutes: Math.max(1, Math.round(record.durationSec / 60)),
     sets: record.exercises.reduce((n, ex) => n + ex.sets.filter((x) => x.type !== 'WRM').length, 0),
@@ -396,7 +486,9 @@ export function summarize(s: Session, record: WorkoutRecord, prior: WorkoutRecor
     prs: findPRs(record, prior),
     next: record.exercises
       .map((ex) => {
-        const n = nextLoad(ex, ranges[ex.exerciseId] ?? null, ex.sets, unit);
+        const planned = byId[ex.exerciseId];
+        const prev = exerciseHistory(prior, ex.exerciseId, 1)[0]?.sets ?? null;
+        const n = planned ? targetFor(planned, ex.sets, unit, phase, prev) : null;
         return n ? { name: ex.name, text: n.text } : null;
       })
       .filter((x): x is { name: string; text: string } => x !== null),
@@ -419,18 +511,34 @@ export function effortLabel(n: number | null): string {
 export function tipsFor(ex: SessionExercise, series: SessionSeries): string[] {
   const work = ex.sets.filter((x) => x.type === 'WRK');
   const warm = ex.sets.filter((x) => x.type === 'WRM').length;
-  const rps = ex.sets.filter((x) => x.type === 'RPS').length;
+  const myo = ex.sets.filter((x) => x.kind === 'myoRep').length;
+  const drop = ex.sets.some((x) => x.kind === 'dropSet');
+  const llp = ex.sets.some((x) => x.kind === 'lengthenedPartial');
+  const lastRir = work[work.length - 1]?.rir;
   const rir = work[0]?.rir;
   const tips: string[] = [];
   if (warm) tips.push(`Ramp up over ${warm} warm-up set${warm > 1 ? 's' : ''}. Keep them crisp, not tiring.`);
-  if (ex.role === 'main' && work.length > 1) tips.push('The first working set is your top set, the heaviest of the day. The back-off sets drop the load so you can keep the reps clean.');
+  if (ex.role === 'main' && work.length > 1) tips.push('The first working set is your top set, the heaviest of the day at about RPE 9. The back-off sets drop to roughly 75% of that load so you can keep the reps clean.');
   if (work.length) {
     const reps = work[0].reps;
     const what = reps === 'AMRAP' ? 'as many good reps as you can' : 'seconds' in reps ? `${reps.seconds}-second holds` : reps.min === reps.max ? `${reps.min} reps` : `${reps.min}–${reps.max} reps`;
-    const effort = rir === undefined ? '' : rir === 0 ? ', taking the last set to failure' : `, stopping with about ${rir} rep${rir > 1 ? 's' : ''} left in the tank`;
+    const effort =
+      rir === undefined
+        ? ''
+        : rir === lastRir
+          ? rir === 0
+            ? ', every set to failure'
+            : `, stopping with about ${rir} rep${rir > 1 ? 's' : ''} left in the tank`
+          : lastRir === 0
+            ? `: leave ${rir} in the tank on the early sets and take the last one to failure`
+            : `: leave ${rir} in the tank early and ${lastRir} on the last set`;
     tips.push(`Do ${work.length} working set${work.length > 1 ? 's' : ''} of ${what}${effort}.`);
   }
-  if (rps) tips.push(`After the last working set, rest 15 seconds and squeeze out more reps, ${rps} time${rps > 1 ? 's' : ''}. Same weight.`);
+  if (myo) tips.push(`Myo-reps: the last working set is your activation set, taken to failure. Then rest 3–5 breaths and do 3–5 reps, ${myo} times. Same weight.`);
+  if (drop) tips.push('Drop set: after the last set, strip about 30% of the weight and go straight back to failure.');
+  if (llp) tips.push('On the last set, when full reps run out, keep going with half reps in the stretched half of the movement (3–6 reps). Same range every week.');
+  if (ex.interSetStretchSec) tips.push(`Between sets, stretch the working muscle for about ${ex.interSetStretchSec} seconds at a 7/10 effort.`);
+  if (ex.cues?.length) tips.push(...ex.cues.map((c) => `${c}.`));
   if (series.kind !== 'straight') {
     const others = series.exercises.filter((e) => e.uid !== ex.uid).map((e) => e.slot).join(' and ');
     tips.push(`This is a ${series.kind}: go straight from ${ex.slot} to ${others} with only a short break, and rest after the round.`);

@@ -13,9 +13,9 @@ const open = () => router.push('/session');
  */
 export function startWorkout(id: string, ref: WorkoutRef | null) {
   if (!ref) return;
-  const { active, start, discard } = useSessionStore.getState();
+  const { active, start, discard, history, unit } = useSessionStore.getState();
   const begin = () => {
-    start(createSession(ref.day, { id, context: ref.context, source: ref.source }, Date.now()));
+    start(createSession(ref.day, { id, context: ref.context, source: ref.source, phase: ref.phase }, Date.now(), { history, unit }));
     open();
   };
   if (!active) return begin();
