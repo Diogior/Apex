@@ -223,7 +223,7 @@ export function CopyFoodsSheet({ visible, onClose, candidates, targetDate, onCop
   );
 }
 
-export function EntrySheet({ entry, onClose, onServings, onDelete }: { entry: NutritionEntry | null; onClose: () => void; onServings: (n: number) => void; onDelete: () => void }) {
+export function EntrySheet({ entry, onClose, onServings, onDelete, onSaveFood, onSaveMeal }: { entry: NutritionEntry | null; onClose: () => void; onServings: (n: number) => void; onDelete: () => void; onSaveFood?: () => void; onSaveMeal?: () => void }) {
   const { c } = useTheme();
   const m = entry ? entryMacros(entry) : null;
   const step = (d: number) => entry && onServings(Math.max(0.25, Math.round((entry.servings + d) * 4) / 4));
@@ -269,6 +269,12 @@ export function EntrySheet({ entry, onClose, onServings, onDelete }: { entry: Nu
             <Text variant="caption" tone="muted">
               {entry.notes}
             </Text>
+          ) : null}
+          {onSaveFood || onSaveMeal ? (
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              {onSaveFood ? <Button label="Save food" variant="secondary" icon="bookmark" size="md" full onPress={onSaveFood} style={{ flex: 1 }} /> : null}
+              {onSaveMeal ? <Button label="Save as meal" variant="secondary" icon="library" size="md" full onPress={onSaveMeal} style={{ flex: 1 }} /> : null}
+            </View>
           ) : null}
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Button label="Delete" variant="secondary" icon="trash" size="md" full onPress={onDelete} style={{ flex: 1 }} />

@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { entryMacros, type NutritionEntry } from '@/domain';
-import { AiLogTab } from '@/features/nutrition/AiLogTab';
+import { entryFromFood, entryMacros, mealEntries, type LibraryFood, type NutritionEntry, type SavedMeal } from '@/domain';
+import { AiLogTab, mealForHour } from '@/features/nutrition/AiLogTab';
+import { CreatedTab, RecipesTab, SavedTab } from '@/features/nutrition/LibraryTabs';
+import { SearchTab } from '@/features/nutrition/SearchTab';
 import { hourLabel } from '@/features/nutrition/Timeline';
 import { useToast } from '@/features/nutrition/toast';
 import { today, useNutritionStore } from '@/state/nutrition';
@@ -23,13 +25,7 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-const SOON: Record<Exclude<TabId, 'ai'>, { icon: 'search' | 'barcode' | 'bookmark' | 'builder' | 'library'; title: string; body: string }> = {
-  search: { icon: 'search', title: 'Food search is coming', body: 'Search the USDA and Open Food Facts databases. It arrives in the next part of this step.' },
-  scan: { icon: 'barcode', title: 'Scanning is coming', body: 'Scan a barcode or a nutrition label with the camera. It arrives after food search.' },
-  saved: { icon: 'bookmark', title: 'Nothing saved yet', body: 'Foods and meals you save will live here. It arrives with food search.' },
-  created: { icon: 'builder', title: 'No created foods yet', body: 'Make your own foods with custom macros. It arrives with food search.' },
-  recipes: { icon: 'library', title: 'No recipes yet', body: 'Build a recipe from ingredients and log a share of it. It arrives with food search.' },
-};
+const SCAN_SOON = { icon: 'barcode' as const, title: 'Scanning is coming', body: 'Scan a barcode or a nutrition label with the camera. It arrives in the next part of this step.' };
 
 export default function LogFood() {
   const { c } = useTheme();
@@ -43,6 +39,15 @@ export default function LogFood() {
     useNutritionStore.getState().add(e);
     // The tab adds a nudge from the day's new totals, since it knows the day type.
     useToast.getState().show({ text: `Logged ${e.name} · ${entryMacros(e).kcal} kcal`, nudge: true });
+    router.back();
+  };
+
+  const logFood = (food: LibraryFood, servings: number) => save(entryFromFood(food, servings, { date, hour, meal: mealForHour(hour) }));
+  const logMeal = (m: SavedMeal) => {
+    const list = mealEntries(m, { date, hour, meal: mealForHour(hour) });
+    if (!list.length) return;
+    useNutritionStore.getState().addMany(list);
+    useToast.getState().show({ text: `Logged ${m.name} · ${list.reduce((n, e) => n + entryMacros(e).kcal, 0)} kcal`, nudge: true });
     router.back();
   };
 
@@ -69,7 +74,12 @@ export default function LogFood() {
         </ScrollView>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + space.xxl }}>
-        {tab === 'ai' ? <AiLogTab date={date} hour={hour} onSave={save} /> : <EmptyState icon={SOON[tab].icon} title={SOON[tab].title} body={SOON[tab].body} />}
+        {tab === 'ai' ? <AiLogTab date={date} hour={hour} onSave={save} /> : null}
+        {tab === 'search' ? <SearchTab actionLabel="Add to log" onPick={logFood} /> : null}
+        {tab === 'scan' ? <EmptyState icon={SCAN_SOON.icon} title={SCAN_SOON.title} body={SCAN_SOON.body} /> : null}
+        {tab === 'saved' ? <SavedTab onPick={logFood} onLogMeal={logMeal} /> : null}
+        {tab === 'created' ? <CreatedTab onPick={logFood} /> : null}
+        {tab === 'recipes' ? <RecipesTab onPick={logFood} /> : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

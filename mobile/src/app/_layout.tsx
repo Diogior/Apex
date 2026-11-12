@@ -21,6 +21,8 @@ function Shell() {
         {/* The live logger covers the tabs; it closes through End workout or the minimise button only. */}
         <Stack.Screen name="session" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="food/log" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/create" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/recipe" options={{ presentation: 'modal' }} />
       </Stack>
     </>
   );

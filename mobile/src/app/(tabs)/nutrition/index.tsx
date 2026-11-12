@@ -6,7 +6,9 @@ import {
   addDays,
   entryFromParsed,
   entryMacros,
+  foodFromEntry,
   itemFromFood,
+  mealFromEntries,
   monthKey,
   quickEntry,
   sumItems,
@@ -23,7 +25,8 @@ import { Timeline, WeekStrip, hourLabel } from '@/features/nutrition/Timeline';
 import { useToast } from '@/features/nutrition/toast';
 import { useDay } from '@/features/nutrition/useDay';
 import { useAuthStore } from '@/state/auth';
-import { today, useNutritionStore } from '@/state/nutrition';
+import { useFoodsStore } from '@/state/foods';
+import { entriesOn, today, useNutritionStore } from '@/state/nutrition';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Chip, haptics, Icon, Screen, Text, useTabBarSpace } from '@/ui';
@@ -228,6 +231,18 @@ export default function Nutrition() {
           setEditing({ ...editing, servings: n });
         }}
         onDelete={() => editing && deleteEntry(editing)}
+        onSaveFood={() => {
+          if (!editing) return;
+          useFoodsStore.getState().save(foodFromEntry(editing));
+          useToast.getState().show({ text: `Saved ${editing.name} to Saved foods` });
+        }}
+        onSaveMeal={() => {
+          if (!editing) return;
+          const slot = entriesOn(useNutritionStore.getState().entries, editing.date).filter((e) => e.hour === editing.hour);
+          const name = slot.map((e) => e.name).join(' + ').slice(0, 40) || editing.name;
+          useFoodsStore.getState().upsertMeal(mealFromEntries(name, slot));
+          useToast.getState().show({ text: `Saved “${name}” as a meal` });
+        }}
       />
     </View>
   );

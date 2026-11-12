@@ -271,6 +271,10 @@ export type NutritionEntry = {
   confidence?: 'high' | 'medium' | 'low';
   notes?: string;
   rawInput?: string;
+  /** Label of one serving, e.g. "1 slice (28 g)". */
+  serving?: string;
+  /** The library food this came from. */
+  foodRef?: { source: string; id: string };
   ts: number;
 };
 export type ParsedItem = { food: string; qty: number; unit: string; qty_g: number; protein_g: number; carbs_g: number; fat_g: number; calories: number };
@@ -311,3 +315,34 @@ export const dayTargets = nutrition.dayTargets as (user: EngineUser, opts?: { ca
 export const targetFor = nutrition.targetFor as (t: DayTargets, isTrainDay: boolean) => Macros;
 export const nutritionFeedback = nutrition.nutritionFeedback as (eaten: Macros, goal: Macros) => Nudge[];
 export const convertV1 = nutrition.convertV1 as (state: unknown, existingIds?: Set<string>) => NutritionEntry[];
+
+// Food library: search results, your own foods, saved meals, recipes.
+export type FoodSource = 'usda' | 'off' | 'created' | 'recipe';
+/** A food from api/food.js, macros per 100 g. */
+export type ApiFood = { id: string; name: string; brand: string; servingG: number; servingLabel: string; per100: Macros; source: 'usda' | 'off' };
+/** A loggable food. Macros are per serving; servingG is 0 when the serving has no known weight. */
+export type LibraryFood = { id: string; name: string; brand: string; servingLabel: string; servingG: number; per: Macros; source: FoodSource };
+/** An ingredient or meal item: a food and how much of it. */
+export type FoodLine = { name: string; servings: number; per: Macros; serving?: string };
+export type Recipe = { id: string; name: string; yields: number; ingredients: FoodLine[]; per: Macros };
+export type SavedMeal = { id: string; name: string; items: FoodLine[] };
+type FoodCtx = { date: string; hour: number; meal?: MealName; source?: EntrySource; now?: number; id?: string };
+type CreatedInput = { name: string; brand?: string; servingLabel?: string; servingG?: number | string; kcal: number | string; p?: number | string; c?: number | string; f?: number | string };
+
+export const newLibId = nutrition.newLibId as (prefix: string, now?: number) => string;
+export const toLibraryFood = nutrition.toLibraryFood as (api: ApiFood) => LibraryFood;
+export const createdFood = nutrition.createdFood as (f: CreatedInput, opts?: { id?: string; now?: number }) => LibraryFood;
+export const servingsFromGrams = nutrition.servingsFromGrams as (food: LibraryFood, grams: number) => number | null;
+export const gramsFromServings = nutrition.gramsFromServings as (food: LibraryFood, servings: number) => number | null;
+export const entryFromFood = nutrition.entryFromFood as (food: LibraryFood, servings: number, ctx: FoodCtx) => NutritionEntry;
+export const foodMacros = nutrition.foodMacros as (food: LibraryFood, servings: number) => Macros;
+export const lineFromFood = nutrition.lineFromFood as (food: LibraryFood, servings: number) => FoodLine;
+export const linesTotal = nutrition.linesTotal as (lines: FoodLine[]) => Macros;
+export const makeRecipe = nutrition.makeRecipe as (r: { name: string; yields: number | string; ingredients: FoodLine[] }, opts?: { id?: string; now?: number }) => Recipe;
+export const recipeAsFood = nutrition.recipeAsFood as (r: Recipe) => LibraryFood;
+export const makeMeal = nutrition.makeMeal as (m: { name: string; items: FoodLine[] }, opts?: { id?: string; now?: number }) => SavedMeal;
+export const mealEntries = nutrition.mealEntries as (m: SavedMeal, ctx: { date: string; hour: number; meal?: MealName; now?: number }) => NutritionEntry[];
+export const mealFromEntries = nutrition.mealFromEntries as (name: string, entries: NutritionEntry[]) => SavedMeal;
+export const foodFromEntry = nutrition.foodFromEntry as (e: NutritionEntry) => LibraryFood;
+export const matchesFood = nutrition.matchesFood as (food: LibraryFood, text: string) => boolean;
+export const pushRecent = nutrition.pushRecent as (list: LibraryFood[], food: LibraryFood, max?: number) => LibraryFood[];
