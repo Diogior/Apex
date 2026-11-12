@@ -1,5 +1,6 @@
 // Typed entry point to the shared program engine in ../src/domain/programs (plain JS).
 import * as calorieEngine from '@apex/domain/engine.js';
+import * as nutrition from '@apex/domain/nutrition/index.js';
 import * as engine from '@apex/domain/programs/index.js';
 
 /** Badge on a logger row: warm-up, working, myo-rep mini-set, drop set. */
@@ -248,3 +249,65 @@ export const computeNutritionTargets = calorieEngine.computeNutritionTargets as 
 ) => NutritionTargets;
 export const computeBMR = calorieEngine.computeBMR as (user: EngineUser) => number;
 export const getGoalRateInfo = calorieEngine.getGoalRateInfo as (goal: string) => { label: string; min: number; max: number; dir: number } | null;
+
+// ── Nutrition (shared engine in src/domain/nutrition) ────────────────────────
+export type Macros = { kcal: number; p: number; c: number; f: number };
+export type MealName = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
+export type EntrySource = 'ai' | 'photo' | 'search' | 'barcode' | 'label' | 'quick' | 'created' | 'recipe' | 'copy' | 'plan' | 'v1';
+export type EntryItem = { food: string; qty_g: number; kcal: number; p: number; c: number; f: number };
+/** One logged food, meal or quick-calorie entry. Macros are per serving; `servings` scales them. */
+export type NutritionEntry = {
+  id: string;
+  /** Local day, YYYY-MM-DD. */
+  date: string;
+  /** Hour slot 0-23. */
+  hour: number;
+  name: string;
+  meal?: MealName;
+  source: EntrySource;
+  servings: number;
+  per: Macros;
+  items?: EntryItem[];
+  confidence?: 'high' | 'medium' | 'low';
+  notes?: string;
+  rawInput?: string;
+  ts: number;
+};
+export type ParsedItem = { food: string; qty: number; unit: string; qty_g: number; protein_g: number; carbs_g: number; fat_g: number; calories: number };
+export type ParsedMeal = {
+  items: ParsedItem[];
+  totals: { protein_g: number; carbs_g: number; fat_g: number; calories: number };
+  confidence: 'high' | 'medium' | 'low';
+  notes: string;
+};
+export type DayTargets = { train: Macros; rest: Macros; cycling: boolean; source: string };
+export type Nudge = { type: 'warn' | 'alert' | 'info' | 'good'; text: string };
+export type Progress = { eaten: Macros; goal: Macros; left: Macros; pct: Macros };
+export type QuickPortion = { label: string; food: string; qty: number; unit: string };
+type EntryCtx = { date: string; hour: number; meal?: MealName; name?: string; source: EntrySource; rawInput?: string; now?: number; id?: string };
+
+export const dateKey = nutrition.dateKey as (ts?: number) => string;
+export const monthKey = nutrition.monthKey as (date: string) => string;
+export const addDays = nutrition.addDays as (date: string, n: number) => string;
+export const weekOf = nutrition.weekOf as (date: string) => string[];
+export const entryMacros = nutrition.entryMacros as (e: NutritionEntry) => Macros;
+export const sumMacros = nutrition.sumMacros as (entries: NutritionEntry[]) => Macros;
+export const progress = nutrition.progress as (eaten: Macros, goal: Macros) => Progress;
+export const byHour = nutrition.byHour as (entries: NutritionEntry[]) => Record<number, NutritionEntry[]>;
+export const visibleHours = nutrition.visibleHours as (entries: { hour: number }[], range?: { from?: number; to?: number; hideEmpty?: boolean }) => number[];
+export const entryFromParsed = nutrition.entryFromParsed as (parsed: ParsedMeal, ctx: EntryCtx) => NutritionEntry;
+export const quickEntry = nutrition.quickEntry as (m: Partial<Macros> & { kcal: number }, ctx: { date: string; hour: number; name?: string; now?: number; id?: string }) => NutritionEntry;
+export const parseLocalFallback = nutrition.parseLocalFallback as (raw: string) => ParsedMeal;
+export const parseAIJson = nutrition.parseAIJson as (text: string) => ParsedMeal | null;
+export const rescaleItem = nutrition.rescaleItem as (item: ParsedItem, grams: number) => ParsedItem;
+export const sumItems = nutrition.sumItems as (items: ParsedItem[]) => ParsedMeal['totals'];
+export const textPrompt = nutrition.textPrompt as (raw: string, meal: string) => string;
+export const photoPrompt = nutrition.photoPrompt as (meal: string) => string;
+export const TEXT_MODEL = nutrition.TEXT_MODEL as string;
+export const PHOTO_MODEL = nutrition.PHOTO_MODEL as string;
+export const QUICK_PORTIONS = nutrition.QUICK_PORTIONS as QuickPortion[];
+export const itemFromFood = nutrition.itemFromFood as (name: string, grams: number) => ParsedItem;
+export const dayTargets = nutrition.dayTargets as (user: EngineUser, opts?: { calAdjustment?: number; weightLog?: unknown[] }) => DayTargets;
+export const targetFor = nutrition.targetFor as (t: DayTargets, isTrainDay: boolean) => Macros;
+export const nutritionFeedback = nutrition.nutritionFeedback as (eaten: Macros, goal: Macros) => Nudge[];
+export const convertV1 = nutrition.convertV1 as (state: unknown, existingIds?: Set<string>) => NutritionEntry[];

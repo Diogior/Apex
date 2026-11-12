@@ -41,6 +41,14 @@ const ICONS = {
   search: { ios: 'magnifyingglass', android: 'search' },
   trophy: { ios: 'trophy.fill', android: 'emoji_events' },
   timer: { ios: 'timer', android: 'timer' },
+  camera: { ios: 'camera.fill', android: 'photo_camera' },
+  photo: { ios: 'photo', android: 'image' },
+  bolt: { ios: 'bolt.fill', android: 'bolt' },
+  copy: { ios: 'doc.on.doc', android: 'content_copy' },
+  clock: { ios: 'clock', android: 'schedule' },
+  trash: { ios: 'trash', android: 'delete' },
+  sparkles: { ios: 'sparkles', android: 'auto_awesome' },
+  barcode: { ios: 'barcode.viewfinder', android: 'qr_code_scanner' },
 } as const;
 
 export type IconName = keyof typeof ICONS;
