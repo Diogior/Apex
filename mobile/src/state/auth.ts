@@ -10,9 +10,11 @@ import { create } from 'zustand';
 
 import { auth } from '@/data/firebase';
 import { scheduleFoodsPush, syncFoodsOnSignIn } from '@/data/foodsSync';
+import { scheduleMealPlanPush, syncMealPlanOnSignIn } from '@/data/mealplanSync';
 import { schedulePush, syncNutritionOnSignIn } from '@/data/nutritionSync';
 import { pullProfile, pushProfile, touchUserDoc } from '@/data/profileSync';
 import { useFoodsStore } from './foods';
+import { useMealPlanStore } from './mealplan';
 import { useNutritionStore } from './nutrition';
 import { useProfileStore } from './profile';
 
@@ -42,6 +44,7 @@ export function startAuthListener() {
     // The food log syncs in the background; it never holds up the app.
     syncNutritionOnSignIn(user.uid).catch(() => {});
     syncFoodsOnSignIn(user.uid).catch(() => {});
+    syncMealPlanOnSignIn(user.uid).catch(() => {});
   });
 }
 
@@ -76,6 +79,12 @@ useNutritionStore.subscribe((s, prev) => {
 useFoodsStore.subscribe((s) => {
   const { uid } = useAuthStore.getState();
   if (uid && s.dirty) scheduleFoodsPush(uid);
+});
+
+// Push the meal plan a moment after it changes while signed in.
+useMealPlanStore.subscribe((s) => {
+  const { uid } = useAuthStore.getState();
+  if (uid && s.dirty) scheduleMealPlanPush(uid);
 });
 
 /** Resolves once the auth listener has signed in and finished pulling the profile (8 s cap). */

@@ -352,3 +352,39 @@ export const mealFromEntries = nutrition.mealFromEntries as (name: string, entri
 export const foodFromEntry = nutrition.foodFromEntry as (e: NutritionEntry) => LibraryFood;
 export const matchesFood = nutrition.matchesFood as (food: LibraryFood, text: string) => boolean;
 export const pushRecent = nutrition.pushRecent as (list: LibraryFood[], food: LibraryFood, max?: number) => LibraryFood[];
+
+// ── Meal planner (step 5d) ─────────────────────────────────────────────────────
+
+export type PlanDiet = 'everything' | 'pescatarian' | 'vegetarian' | 'vegan';
+export type PlanAvoid = 'dairy' | 'egg' | 'gluten' | 'nuts' | 'fish' | 'shellfish' | 'soy';
+export type PlanDayType = 'train' | 'rest';
+export type PlanVersion = 'A' | 'B';
+export type PlanSlot = 'protein' | 'protein2' | 'carb' | 'carb2' | 'fruit' | 'veg' | 'fat';
+export type PlanRole = 'breakfast' | 'main' | 'pre' | 'post' | 'snack';
+export type PlanSettings = { meals: number; hours: number[]; trainHour: number | null; diet: PlanDiet; avoid: PlanAvoid[]; rotate: boolean; useMyFoods: boolean };
+/** The only things stored about a meal: what you changed. Everything else is rebuilt. */
+export type PlanMealEdit = { state: 'auto' | 'chosen' | 'locked'; foods?: Partial<Record<PlanSlot, string>>; grams?: Partial<Record<PlanSlot, number>>; seed?: number };
+export type MealPlan = { seeds: Record<PlanDayType, Record<PlanVersion, number>>; meals: Record<string, PlanMealEdit> };
+export type PlanItem = { slot: PlanSlot; id: string; name: string; grams: number; label: string; kcal: number; p: number; c: number; f: number };
+export type PlanMeal = { index: number; key: string; hour: number; role: PlanRole; title: string; /** The meal shape it was built from, or null. */ template: string | null; state: 'auto' | 'chosen' | 'locked'; items: PlanItem[]; totals: Macros };
+export type PlanIssue = { macro: 'kcal' | 'p' | 'c' | 'f'; diff: number };
+export type PlanDay = { dayType: PlanDayType; version: PlanVersion; target: Macros; meals: PlanMeal[]; totals: Macros; ok: boolean; issues: PlanIssue[] };
+export type PlanAlt = { id: string; name: string; grams: number; label: string; kcal: number; p: number; c: number; f: number; lib: boolean };
+
+export const PLAN_DIETS = nutrition.DIETS as PlanDiet[];
+export const PLAN_AVOID_TAGS = nutrition.AVOID_TAGS as PlanAvoid[];
+export const PLAN_MEAL_COUNTS = (nutrition.PLAN_CONFIG as { mealCounts: number[] }).mealCounts;
+export const defaultPlanSettings = nutrition.defaultSettings as () => PlanSettings;
+export const defaultPlanHours = nutrition.defaultHours as (meals: number) => number[];
+export const normalizePlanSettings = nutrition.normalizeSettings as (raw: unknown) => PlanSettings;
+export const emptyMealPlan = nutrition.emptyPlan as () => MealPlan;
+export const planVersionFor = nutrition.versionFor as (date: string, rotate: boolean) => PlanVersion;
+export const buildPlanDay = nutrition.buildDay as (a: { settings: PlanSettings; plan?: MealPlan; dayType: PlanDayType; version?: PlanVersion; target: Macros; library?: LibraryFood[] }) => PlanDay;
+export const planAlternatives = nutrition.alternatives as (a: { settings: PlanSettings; library?: LibraryFood[]; role: PlanRole; slot: PlanSlot; current: PlanItem; template?: string | null; limit?: number }) => PlanAlt[];
+export const describePlanIssues = nutrition.describeIssues as (issues: PlanIssue[]) => string[];
+export const planChooseFood = nutrition.chooseFood as (plan: MealPlan, key: string, built: PlanMeal, slot: PlanSlot, foodId: string) => MealPlan;
+export const planLockMeal = nutrition.lockMeal as (plan: MealPlan, key: string, built: PlanMeal) => MealPlan;
+export const planUnlockMeal = nutrition.unlockMeal as (plan: MealPlan, key: string) => MealPlan;
+export const planRerollMeal = nutrition.rerollMeal as (plan: MealPlan, key: string) => MealPlan;
+export const planResetMeal = nutrition.resetMeal as (plan: MealPlan, key: string) => MealPlan;
+export const planNewDay = nutrition.newDayPlan as (plan: MealPlan, dayType: PlanDayType, version: PlanVersion) => MealPlan;

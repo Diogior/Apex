@@ -152,6 +152,7 @@ export default function Nutrition() {
     { label: 'Copy Foods', icon: 'copy', onPress: () => setSheet('copy') },
     { label: 'Meal Times', icon: 'clock', onPress: () => setSheet('times') },
     { label: 'Macro View', icon: 'nutrition', onPress: () => setSheet('view') },
+    { label: 'Meal Plan', icon: 'calendar', onPress: () => router.push('/food/plan') },
   ];
 
   return (

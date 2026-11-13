@@ -21,9 +21,12 @@ export function dayTargets(user, { calAdjustment = 0, weightLog = [] } = {}) {
   }
   const w = parseFloat(user?.weight) || 180;
   const cut = user?.goal === 'cut' || user?.goal === 'contest';
+  // Calories first, then protein and fat from body weight; carbs are what is left, so the macros add up to the calories.
+  const p = Math.round(w);
+  const f = Math.round(w * 0.4);
+  const day = (kcal) => ({ kcal, p, c: Math.max(0, Math.round((kcal - 4 * p - 9 * f) / 4)), f });
   const kcal = Math.round(w * (cut ? 13 : 16));
-  const base = { kcal, p: Math.round(w), c: Math.round(w * (cut ? 0.9 : 1.5)), f: Math.round(w * 0.4) };
-  return { train: base, rest: { ...base, kcal: Math.round(kcal * 0.88) }, cycling: false, source: 'fallback' };
+  return { train: day(kcal), rest: day(Math.round(kcal * 0.88)), cycling: false, source: 'fallback' };
 }
 
 /** The target for a day type. When cycling is off both days use the train numbers. */

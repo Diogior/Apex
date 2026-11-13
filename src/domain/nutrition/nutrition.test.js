@@ -126,6 +126,16 @@ describe('targets', () => {
   it('falls back to a weight-based estimate for an incomplete profile', () => {
     expect(dayTargets({ weight: '200', goal: 'cut' }).source).toBe('fallback');
   });
+
+  it('keeps calories and macros consistent, in the fallback as in the engine', () => {
+    const sums = (x) => 4 * x.p + 4 * x.c + 9 * x.f;
+    for (const t of [dayTargets({ weight: '180' }), dayTargets({ weight: '200', goal: 'cut' }), dayTargets(user)]) {
+      for (const day of [t.train, t.rest]) expect(Math.abs(sums(day) - day.kcal)).toBeLessThanOrEqual(6);
+    }
+    const f = dayTargets({ weight: '180' });
+    expect(f.rest.kcal).toBeLessThan(f.train.kcal);
+    expect(f.rest.c).toBeLessThan(f.train.c);
+  });
 });
 
 describe('feedback', () => {

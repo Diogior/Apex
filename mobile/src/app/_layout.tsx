@@ -23,6 +23,7 @@ function Shell() {
         <Stack.Screen name="food/log" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/create" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/recipe" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/plan" options={{ presentation: 'modal' }} />
       </Stack>
     </>
   );
