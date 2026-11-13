@@ -307,6 +307,12 @@ export const rescaleItem = nutrition.rescaleItem as (item: ParsedItem, grams: nu
 export const sumItems = nutrition.sumItems as (items: ParsedItem[]) => ParsedMeal['totals'];
 export const textPrompt = nutrition.textPrompt as (raw: string, meal: string) => string;
 export const photoPrompt = nutrition.photoPrompt as (meal: string) => string;
+export const labelPrompt = nutrition.labelPrompt as () => string;
+/** What the AI read off a nutrition label, per serving. `check` is true when the numbers don't add up. */
+export type ParsedLabel = { name: string; brand: string; servingLabel: string; servingG: number; kcal: number; p: number; c: number; f: number; check: boolean };
+export const parseLabelJson = nutrition.parseLabelJson as (text: string) => ParsedLabel | null;
+export const barcodeVariants = nutrition.barcodeVariants as (code: string) => string[];
+export const findByBarcode = nutrition.findByBarcode as (foods: LibraryFood[], code: string) => LibraryFood | null;
 export const TEXT_MODEL = nutrition.TEXT_MODEL as string;
 export const PHOTO_MODEL = nutrition.PHOTO_MODEL as string;
 export const QUICK_PORTIONS = nutrition.QUICK_PORTIONS as QuickPortion[];
@@ -321,13 +327,13 @@ export type FoodSource = 'usda' | 'off' | 'created' | 'recipe';
 /** A food from api/food.js, macros per 100 g. */
 export type ApiFood = { id: string; name: string; brand: string; servingG: number; servingLabel: string; per100: Macros; source: 'usda' | 'off' };
 /** A loggable food. Macros are per serving; servingG is 0 when the serving has no known weight. */
-export type LibraryFood = { id: string; name: string; brand: string; servingLabel: string; servingG: number; per: Macros; source: FoodSource };
+export type LibraryFood = { id: string; name: string; brand: string; servingLabel: string; servingG: number; per: Macros; source: FoodSource; barcode?: string };
 /** An ingredient or meal item: a food and how much of it. */
 export type FoodLine = { name: string; servings: number; per: Macros; serving?: string };
 export type Recipe = { id: string; name: string; yields: number; ingredients: FoodLine[]; per: Macros };
 export type SavedMeal = { id: string; name: string; items: FoodLine[] };
 type FoodCtx = { date: string; hour: number; meal?: MealName; source?: EntrySource; now?: number; id?: string };
-type CreatedInput = { name: string; brand?: string; servingLabel?: string; servingG?: number | string; kcal: number | string; p?: number | string; c?: number | string; f?: number | string };
+type CreatedInput = { name: string; brand?: string; servingLabel?: string; servingG?: number | string; kcal: number | string; p?: number | string; c?: number | string; f?: number | string; barcode?: string };
 
 export const newLibId = nutrition.newLibId as (prefix: string, now?: number) => string;
 export const toLibraryFood = nutrition.toLibraryFood as (api: ApiFood) => LibraryFood;

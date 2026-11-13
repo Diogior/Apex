@@ -14,9 +14,9 @@ export async function parseText(raw: string, meal: string): Promise<TextResult> 
 }
 
 /** Shrink a camera photo so the request stays well under the proxy's size limit. */
-export async function photoToBase64(uri: string): Promise<string | null> {
+export async function photoToBase64(uri: string, width = 1280): Promise<string | null> {
   try {
-    const ref = await ImageManipulator.manipulate(uri).resize({ width: 1280 }).renderAsync();
+    const ref = await ImageManipulator.manipulate(uri).resize({ width }).renderAsync();
     const out = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
     return out.base64 ?? null;
   } catch {

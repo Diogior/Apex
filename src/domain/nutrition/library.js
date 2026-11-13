@@ -31,7 +31,8 @@ export function toLibraryFood(api) {
 }
 
 /** A food the user makes themselves. Grams per serving are optional. */
-export function createdFood({ name, brand = '', servingLabel = '1 serving', servingG = 0, kcal, p = 0, c = 0, f = 0 }, { id, now } = {}) {
+export function createdFood({ name, brand = '', servingLabel = '1 serving', servingG = 0, kcal, p = 0, c = 0, f = 0, barcode = '' }, { id, now } = {}) {
+  const code = String(barcode ?? '').replace(/\D/g, '');
   return {
     id: id ?? newLibId('cf', now),
     name: String(name).trim(),
@@ -40,7 +41,25 @@ export function createdFood({ name, brand = '', servingLabel = '1 serving', serv
     servingG: num(servingG),
     per: { kcal: Math.round(num(kcal)), p: r1(num(p)), c: r1(num(c)), f: r1(num(f)) },
     source: 'created',
+    ...(code ? { barcode: code } : {}),
   };
+}
+
+/**
+ * The codes to try for one scanned barcode. A UPC-A (12 digits) is often read as an EAN-13 with a leading
+ * zero, and databases store either form, so the other form is tried too.
+ */
+export function barcodeVariants(code) {
+  const d = String(code ?? '').replace(/\D/g, '');
+  if (d.length === 13 && d.startsWith('0')) return [d, d.slice(1)];
+  if (d.length === 12) return [d, `0${d}`];
+  return d ? [d] : [];
+}
+
+/** The saved or created food that carries one of these barcodes, if any. */
+export function findByBarcode(foods, code) {
+  const codes = barcodeVariants(code);
+  return foods.find((f) => codes.some((c) => f.barcode === c || f.id === `off:${c}`)) ?? null;
 }
 
 /** Servings for an amount in grams, or null when the food has no gram serving. */
