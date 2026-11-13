@@ -28,6 +28,9 @@ export type MealPlanDoc = { v: 1; settings: PlanSettings; plan: MealPlan; update
 type State = {
   /** null until the planner has been set up. */
   settings: PlanSettings | null;
+  /** Show the plan's meals on the Nutrition timeline. A view setting for this phone: it is not synced. */
+  showPlan: boolean;
+  setShowPlan: (on: boolean) => void;
   plan: MealPlan;
   updatedAt: number;
   dirty: boolean;
@@ -46,13 +49,14 @@ type State = {
   clear: () => void;
 };
 
-const EMPTY = { settings: null, plan: emptyMealPlan(), updatedAt: 0, dirty: false };
+const EMPTY = { settings: null, showPlan: false, plan: emptyMealPlan(), updatedAt: 0, dirty: false };
 const stamp = () => ({ updatedAt: Date.now(), dirty: true });
 
 export const useMealPlanStore = create<State>()(
   persist(
     (set) => ({
       ...EMPTY,
+      setShowPlan: (on) => set({ showPlan: on }),
       saveSettings: (patch) =>
         set((s) => {
           const next = normalizePlanSettings({ ...(s.settings ?? {}), ...patch });
@@ -72,7 +76,7 @@ export const useMealPlanStore = create<State>()(
     {
       name: 'apex.mealplan.v1',
       storage: createJSONStorage(() => kv),
-      partialize: ({ settings, plan, updatedAt, dirty }) => ({ settings, plan, updatedAt, dirty }),
+      partialize: ({ settings, showPlan, plan, updatedAt, dirty }) => ({ settings, showPlan, plan, updatedAt, dirty }),
     },
   ),
 );

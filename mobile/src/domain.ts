@@ -275,6 +275,8 @@ export type NutritionEntry = {
   serving?: string;
   /** The library food this came from. */
   foodRef?: { source: string; id: string };
+  /** The planned meal this entry logged: which day's plan, and which meal in it. */
+  planRef?: { date: string; mealIndex: number };
   ts: number;
 };
 export type ParsedItem = { food: string; qty: number; unit: string; qty_g: number; protein_g: number; carbs_g: number; fat_g: number; calories: number };
@@ -388,3 +390,8 @@ export const planUnlockMeal = nutrition.unlockMeal as (plan: MealPlan, key: stri
 export const planRerollMeal = nutrition.rerollMeal as (plan: MealPlan, key: string) => MealPlan;
 export const planResetMeal = nutrition.resetMeal as (plan: MealPlan, key: string) => MealPlan;
 export const planNewDay = nutrition.newDayPlan as (plan: MealPlan, dayType: PlanDayType, version: PlanVersion) => MealPlan;
+
+export const planEntryName = nutrition.planEntryName as (items: PlanItem[]) => string;
+export const scalePlanMeal = nutrition.scalePlanMeal as (meal: PlanMeal, grams?: Partial<Record<PlanSlot, number>>) => PlanMeal;
+export const planMealEntry = nutrition.planMealEntry as (meal: PlanMeal, ctx: { date: string; mealName?: MealName; grams?: Partial<Record<PlanSlot, number>>; hour?: number; now?: number; id?: string }) => NutritionEntry;
+export const pendingPlanMeals = nutrition.pendingPlanMeals as (meals: PlanMeal[], entries: NutritionEntry[], date: string) => PlanMeal[];

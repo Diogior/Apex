@@ -1,6 +1,6 @@
 import { Pressable, View } from 'react-native';
 
-import { byHour, entryMacros, type NutritionEntry } from '@/domain';
+import { byHour, entryMacros, type NutritionEntry, type PlanMeal } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { haptics, Icon, Text } from '@/ui';
@@ -79,8 +79,56 @@ function EntryRow({ e, onPress }: { e: NutritionEntry; onPress: () => void }) {
   );
 }
 
-/** Hourly timeline: a row per visible hour with a + button and that hour's entries. */
-export function Timeline({ entries, hours, onAdd, onEntry }: { entries: NutritionEntry[]; hours: number[]; onAdd: (hour: number) => void; onEntry: (e: NutritionEntry) => void }) {
+/** A planned meal that hasn't been eaten: faded with a dashed edge. Tap to log it. */
+function PlannedRow({ meal, onPress }: { meal: PlanMeal; onPress: () => void }) {
+  const { c } = useTheme();
+  const t = meal.totals;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Planned ${meal.title}, ${t.kcal} calories. Tap to log.`}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.textMuted, borderRadius: radius.card, padding: space.md, gap: 4, opacity: pressed ? 0.8 : 0.62 })}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text variant="label" tone="muted">
+            Planned
+          </Text>
+          <Text variant="bodyStrong" numberOfLines={1}>
+            {meal.title}
+          </Text>
+        </View>
+        <Text variant="bodyStrong">{t.kcal} kcal</Text>
+      </View>
+      <Text variant="caption" tone="secondary" numberOfLines={2}>
+        {meal.items.map((i) => `${i.name} ${i.label}`).join(' · ')}
+      </Text>
+      <Text variant="caption" tone="muted">
+        P {Math.round(t.p)}g · C {Math.round(t.c)}g · F {Math.round(t.f)}g
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Hourly timeline: a row per visible hour with a + button, that hour's entries, and any planned meals still to eat. */
+export function Timeline({
+  entries,
+  hours,
+  planned = [],
+  onAdd,
+  onEntry,
+  onPlanned,
+}: {
+  entries: NutritionEntry[];
+  hours: number[];
+  planned?: PlanMeal[];
+  onAdd: (hour: number) => void;
+  onEntry: (e: NutritionEntry) => void;
+  onPlanned?: (m: PlanMeal) => void;
+}) {
   const { c } = useTheme();
   const grouped = byHour(entries);
   return (
@@ -94,7 +142,12 @@ export function Timeline({ entries, hours, onAdd, onEntry }: { entries: Nutritio
             {(grouped[h] ?? []).map((e) => (
               <EntryRow key={e.id} e={e} onPress={() => onEntry(e)} />
             ))}
-            {!grouped[h] ? <View style={{ height: 1, backgroundColor: c.border, marginTop: 20 }} /> : null}
+            {planned
+              .filter((m) => m.hour === h)
+              .map((m) => (
+                <PlannedRow key={m.key} meal={m} onPress={() => onPlanned?.(m)} />
+              ))}
+            {!grouped[h] && !planned.some((m) => m.hour === h) ? <View style={{ height: 1, backgroundColor: c.border, marginTop: 20 }} /> : null}
           </View>
           <Pressable
             accessibilityRole="button"

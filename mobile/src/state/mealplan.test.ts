@@ -19,6 +19,21 @@ describe('meal plan store', () => {
     expect(mealPlanDoc(s())).toBeNull();
   });
 
+  it('keeps the show-plan switch on this phone: it does not mark the plan changed or travel in the synced doc', () => {
+    expect(s().showPlan).toBe(false);
+    s().saveSettings(defaultPlanSettings());
+    s().clearDirty();
+    s().setShowPlan(true);
+    expect(s().showPlan).toBe(true);
+    expect(s().dirty).toBe(false);
+    expect(JSON.stringify(mealPlanDoc(s()))).not.toMatch(/showPlan/);
+    // A pulled plan doesn't switch it either way.
+    s().adopt({ v: 1, settings: defaultPlanSettings(), plan: { seeds: { train: { A: 0, B: 0 }, rest: { A: 0, B: 0 } }, meals: {} }, updatedAt: 5 });
+    expect(s().showPlan).toBe(true);
+    s().clear();
+    expect(s().showPlan).toBe(false);
+  });
+
   it('saves settings, clamps bad input and marks the plan dirty', () => {
     s().saveSettings({ ...defaultPlanSettings(), meals: 5, hours: [1, 2], diet: 'vegan' });
     expect(s().settings?.meals).toBe(5);

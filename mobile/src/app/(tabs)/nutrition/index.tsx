@@ -10,22 +10,32 @@ import {
   itemFromFood,
   mealFromEntries,
   monthKey,
+  planMealEntry,
   quickEntry,
   sumItems,
   sumMacros,
   visibleHours,
   weekOf,
   type NutritionEntry,
+  type PlanItem,
+  type PlanMeal,
+  type PlanSlot,
   type QuickPortion,
 } from '@/domain';
 import { ensureMonth } from '@/data/nutritionSync';
+import { mealForHour } from '@/features/nutrition/AiLogTab';
 import { MacroBar } from '@/features/nutrition/MacroViews';
+import { PlanLine } from '@/features/nutrition/planner/PlanLine';
+import { PlannedMealSheet } from '@/features/nutrition/planner/PlannedMealSheet';
+import { SwapSheet, type SwapTarget } from '@/features/nutrition/planner/SwapSheet';
+import { usePlanDay } from '@/features/nutrition/planner/usePlanDay';
 import { CopyFoodsSheet, EntrySheet, MacroViewSheet, MealTimesSheet, QuickCalsSheet, recentDays, type CopyCandidate } from '@/features/nutrition/Sheets';
 import { Timeline, WeekStrip, hourLabel } from '@/features/nutrition/Timeline';
 import { useToast } from '@/features/nutrition/toast';
 import { useDay } from '@/features/nutrition/useDay';
 import { useAuthStore } from '@/state/auth';
 import { useFoodsStore } from '@/state/foods';
+import { useMealPlanStore } from '@/state/mealplan';
 import { entriesOn, today, useNutritionStore } from '@/state/nutrition';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
@@ -88,7 +98,12 @@ export default function Nutrition() {
   const [date, setDate] = useState(today());
   const [sheet, setSheet] = useState<Sheet>(null);
   const [editing, setEditing] = useState<NutritionEntry | null>(null);
+  // A planned meal open in its sheet, and the swap list opened from it (the sheet comes back when the list closes).
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [swap, setSwap] = useState<SwapTarget | null>(null);
   const day = useDay(date);
+  const plan = usePlanDay(date, day);
+  const showPlan = useMealPlanStore((s) => s.showPlan);
   const prefs = useNutritionStore((s) => s.prefs);
   const setPrefs = useNutritionStore((s) => s.setPrefs);
   const setDayType = useNutritionStore((s) => s.setDayType);
@@ -102,7 +117,8 @@ export default function Nutrition() {
 
   const week = useMemo(() => weekOf(date), [date]);
   const logged = useMemo(() => new Set(Object.values(allEntries).map((e) => e.date)), [allEntries]);
-  const hours = useMemo(() => visibleHours(day.entries, prefs), [day.entries, prefs]);
+  const hours = useMemo(() => visibleHours([...day.entries, ...plan.pending], prefs), [day.entries, plan.pending, prefs]);
+  const openMeal = plan.pending.find((m) => m.key === openKey) ?? null;
   const defaultHour = date === today() ? Math.min(23, Math.max(prefs.from, new Date().getHours())) : 12;
 
   const openLog = (hour: number, tab: string = 'ai') => router.push({ pathname: '/food/log', params: { date, hour: String(hour), tab } });
@@ -118,6 +134,29 @@ export default function Nutrition() {
     useNutritionStore.getState().add(e);
     setSheet(null);
     useToast.getState().show({ text: `Added ${p.label} · ${entryMacros(e).kcal} kcal`, nudge: true });
+  };
+
+  // Eating a planned meal logs it as one entry; the meal then stops showing as planned.
+  const eatPlanned = (meal: PlanMeal, grams?: Partial<Record<PlanSlot, number>>) => {
+    const e = planMealEntry(meal, { date, mealName: mealForHour(meal.hour), grams });
+    useNutritionStore.getState().add(e);
+    useToast.getState().show({ text: `Logged ${meal.title} · ${entryMacros(e).kcal} kcal`, nudge: true });
+  };
+  const eatAllPlanned = () => {
+    const now = Date.now();
+    const list = plan.pending.map((m, i) => planMealEntry(m, { date, mealName: mealForHour(m.hour), now: now + i }));
+    if (!list.length) return;
+    useNutritionStore.getState().addMany(list);
+    useToast.getState().show({ text: `Logged ${list.length} planned ${list.length === 1 ? 'meal' : 'meals'} · ${list.reduce((n, e) => n + entryMacros(e).kcal, 0)} kcal`, nudge: true });
+  };
+  const toggleLock = (m: PlanMeal) => (m.state === 'locked' ? useMealPlanStore.getState().unlock(m.key) : useMealPlanStore.getState().lock(m.key, m));
+  const swapItem = (meal: PlanMeal, item: PlanItem) => {
+    setOpenKey(null);
+    setSwap({ meal, item });
+  };
+  const planChip = () => {
+    if (!plan.settings) return router.push('/food/plan');
+    useMealPlanStore.getState().setShowPlan(!showPlan);
   };
 
   const copyCandidates = useMemo<CopyCandidate[]>(
@@ -144,7 +183,7 @@ export default function Nutrition() {
     if (removed) useToast.getState().show({ text: `Deleted ${removed.name}`, undo: () => useNutritionStore.getState().restore(removed) });
   };
 
-  const chips: { label: string; icon: Parameters<typeof Chip>[0]['icon']; onPress: () => void }[] = [
+  const chips: { label: string; icon: Parameters<typeof Chip>[0]['icon']; selected?: boolean; onPress: () => void }[] = [
     { label: 'AI log', icon: 'sparkles', onPress: () => openLog(defaultHour, 'ai') },
     { label: 'Search', icon: 'search', onPress: () => openLog(defaultHour, 'search') },
     { label: 'Scan', icon: 'barcode', onPress: () => openLog(defaultHour, 'scan') },
@@ -152,7 +191,7 @@ export default function Nutrition() {
     { label: 'Copy Foods', icon: 'copy', onPress: () => setSheet('copy') },
     { label: 'Meal Times', icon: 'clock', onPress: () => setSheet('times') },
     { label: 'Macro View', icon: 'nutrition', onPress: () => setSheet('view') },
-    { label: 'Meal Plan', icon: 'calendar', onPress: () => router.push('/food/plan') },
+    { label: 'Plan', icon: 'calendar', selected: !!plan.settings && showPlan, onPress: planChip },
   ];
 
   return (
@@ -182,6 +221,7 @@ export default function Nutrition() {
 
         <View style={{ gap: space.sm }}>
           <MacroBar view={prefs.view} progress={day.progress} />
+          {plan.built ? <PlanLine built={plan.built} pending={plan.pending} dateLabel={prettyDate(date)} onOpenPlanner={() => router.push('/food/plan')} onLogAll={eatAllPlanned} /> : null}
           {day.cycling ? (
             <Pressable
               accessibilityRole="button"
@@ -201,12 +241,12 @@ export default function Nutrition() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} style={{ marginHorizontal: -space.lg }} contentInset={{ left: space.lg, right: space.lg }}>
           <View style={{ width: space.lg - space.sm }} />
           {chips.map((ch) => (
-            <Chip key={ch.label} label={ch.label} icon={ch.icon} onPress={ch.onPress} />
+            <Chip key={ch.label} label={ch.label} icon={ch.icon} selected={ch.selected} onPress={ch.onPress} />
           ))}
           <View style={{ width: space.lg - space.sm }} />
         </ScrollView>
 
-        <Timeline entries={day.entries} hours={hours} onAdd={(h) => openLog(h)} onEntry={setEditing} />
+        <Timeline entries={day.entries} hours={hours} planned={plan.pending} onAdd={(h) => openLog(h)} onEntry={setEditing} onPlanned={(m) => setOpenKey(m.key)} />
       </Screen>
 
       <Toast />
@@ -223,6 +263,28 @@ export default function Nutrition() {
       <MealTimesSheet visible={sheet === 'times'} onClose={() => setSheet(null)} prefs={prefs} onChange={setPrefs} />
       <QuickCalsSheet visible={sheet === 'quick'} onClose={() => setSheet(null)} hourText={hourLabel(defaultHour)} onAdd={addQuick} onPortion={addPortion} />
       <CopyFoodsSheet visible={sheet === 'copy'} onClose={() => setSheet(null)} candidates={copyCandidates} targetDate={prettyDate(date)} onCopy={copyFrom} />
+      <PlannedMealSheet
+        meal={openMeal}
+        onClose={() => setOpenKey(null)}
+        onEat={eatPlanned}
+        onSwap={swapItem}
+        onReroll={(m) => useMealPlanStore.getState().reroll(m.key)}
+        onToggleLock={toggleLock}
+        onOpenPlanner={() => router.push('/food/plan')}
+      />
+      {plan.settings ? (
+        <SwapSheet
+          target={swap}
+          settings={plan.settings}
+          library={plan.library}
+          onPick={(meal, slot, alt) => useMealPlanStore.getState().chooseFood(meal.key, meal, slot, alt.id)}
+          onClose={() => {
+            // Back to the meal the swap came from.
+            if (swap) setOpenKey(swap.meal.key);
+            setSwap(null);
+          }}
+        />
+      ) : null}
       <EntrySheet
         entry={editing}
         onClose={() => setEditing(null)}

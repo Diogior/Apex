@@ -17,10 +17,10 @@ const VEG = ['broccoli', 'green-beans', 'asparagus', 'spinach', 'mixed-vegetable
 export const TEMPLATES = [
   // Breakfast
   t('oats-bowl', 'breakfast', { protein: ['whey', 'pea-protein', 'greek-yogurt', 'egg-whites', 'cottage-cheese'], protein2: ['greek-yogurt', 'cottage-cheese', 'egg-whites'], carb: ['oats'], fruit: ['banana', 'berries', 'apple'], fat: ['peanut-butter', 'almonds'] }),
-  t('eggs-toast', 'breakfast', { protein: ['eggs'], protein2: ['egg-whites', 'cottage-cheese', 'greek-yogurt'], carb: ['whole-wheat-bread'], fruit: ['orange', 'apple', 'berries', 'banana'], fat: ['avocado', 'cheese', 'olive-oil'] }),
+  t('eggs-toast', 'breakfast', { protein: ['eggs'], protein2: ['egg-whites', 'greek-yogurt'], carb: ['whole-wheat-bread'], fruit: ['orange', 'apple', 'berries', 'banana'], fat: ['avocado', 'cheese', 'olive-oil'] }),
   t('yogurt-bowl', 'breakfast', { protein: ['greek-yogurt', 'cottage-cheese'], protein2: ['whey', 'pea-protein'], carb: ['oats', 'cream-of-rice'], fruit: ['berries', 'banana', 'apple'], fat: ['almonds', 'peanut-butter'] }),
   t('porridge', 'breakfast', { protein: ['whey', 'pea-protein', 'egg-whites'], protein2: ['greek-yogurt', 'egg-whites'], carb: ['cream-of-rice'], fruit: ['banana', 'berries'], fat: ['peanut-butter', 'almonds'] }),
-  t('egg-hash', 'breakfast', { protein: ['eggs'], protein2: ['egg-whites', 'cottage-cheese'], carb: ['potato', 'sweet-potato'], carb2: ['whole-wheat-bread'], fruit: ['orange', 'apple', 'berries'], fat: ['avocado', 'cheese', 'olive-oil'] }),
+  t('egg-hash', 'breakfast', { protein: ['eggs'], protein2: ['egg-whites'], carb: ['potato', 'sweet-potato'], carb2: ['whole-wheat-bread'], fruit: ['orange', 'apple', 'berries'], fat: ['avocado', 'cheese', 'olive-oil'] }),
   t('tofu-toast', 'breakfast', { protein: ['tofu'], protein2: ['pea-protein'], carb: ['whole-wheat-bread'], fruit: ['orange', 'apple', 'berries'], fat: ['avocado', 'olive-oil'] }),
 
   // Main meals

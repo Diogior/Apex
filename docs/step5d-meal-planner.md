@@ -1,6 +1,6 @@
 # Step 5d: Meal planner — design
 
-Status: **approved by Dio 2026-11-12**, all six decisions as recommended. Designed on Opus; built on Sonnet. **5d-1 is built** (the engine and the planner screen); 5d-2 (the Plan view on the timeline) is next. Changes made while building 5d-1 are marked *Built:* below.
+Status: **approved by Dio 2026-11-12**, all six decisions as recommended. Designed on Opus; built on Sonnet. **5d-1 (the engine and the planner screen) is built and committed; 5d-2 (the Plan view on the timeline) is built.** Changes made while building are marked *Built:* below.
 
 Sources: [step5-nutrition-plan.md](step5-nutrition-plan.md) (5d and Plan view), SPEC §5.3 ("Track vs Meal Plan"), the web app's static `PLAN_MEALS` in `src/App.jsx`, `src/domain/nutrition/` (targets, foods, library), `mobile/src/features/nutrition/useDay.ts`.
 
@@ -132,6 +132,14 @@ The actions:
 - **New plan:** bumps the day plan's seed. Locked meals stay.
 - **Lock / Unlock:** keeps or releases the exact portions.
 - **When targets change:** automatic and foods-chosen meals resize, locked meals don't, and the day is checked again against the tolerances.
+
+## Built in 5d-2 (what differs from the screens below)
+
+- **Plan chip.** One tap shows or hides the plan on the timeline (the setting stays on this phone). With no plan yet it opens setup, and finishing setup turns the plan on. There is no long-press: the planner opens from the plan line, from the planned meal sheet ("Open planner"), and from the planner's own Settings.
+- **Planned cards** show for today and future days, using the same day type and goals as the macro bar. Past days show no plan.
+- **Plan line** under the macro bar: "Plan 2,865 kcal · P 182 · C 378 · F 73", then "4 meals left" (or "All meals logged"), with a **Log all** button that asks first.
+- **Planned meal sheet:** Eaten as planned, Log with changes (grams per food on the number pad, macros update live), a swap button on each food, Re-roll, Lock/Unlock, Open planner. Swapping closes the sheet, shows the swap list, then brings the sheet back.
+- **A logged planned meal** is one entry (`source: 'plan'`, foods kept in `items`, `planRef: { date, mealIndex }`). Deleting it brings the planned meal back. Copying a day's food to another day doesn't carry the planned status along.
 
 ## Screens
 

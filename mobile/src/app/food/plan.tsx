@@ -53,6 +53,8 @@ export default function MealPlanScreen() {
   const v: PlanVersion = settings?.rotate ? version : 'A';
 
   const save = (s: PlanSettings) => {
+    // The first setup also turns the plan on, so the planned meals appear on the timeline.
+    if (!settings) store.setShowPlan(true);
     store.saveSettings(s);
     setEditing(false);
   };
