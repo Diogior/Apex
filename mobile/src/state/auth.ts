@@ -13,10 +13,14 @@ import { scheduleFoodsPush, syncFoodsOnSignIn } from '@/data/foodsSync';
 import { scheduleMealPlanPush, syncMealPlanOnSignIn } from '@/data/mealplanSync';
 import { schedulePush, syncNutritionOnSignIn } from '@/data/nutritionSync';
 import { pullProfile, pushProfile, touchUserDoc } from '@/data/profileSync';
+import { scheduleProgressPush, syncProgressOnSignIn } from '@/data/progressSync';
+import { useCheckInStore } from './checkins';
 import { useFoodsStore } from './foods';
 import { useMealPlanStore } from './mealplan';
 import { useNutritionStore } from './nutrition';
 import { useProfileStore } from './profile';
+import { useSessionStore } from './session';
+import { useWeightStore } from './weight';
 
 type AuthState = {
   status: 'loading' | 'in' | 'out';
@@ -40,7 +44,11 @@ export function startAuthListener() {
     }
     useAuthStore.setState({ status: 'in', uid: user.uid, email: user.email, syncing: true });
     touchUserDoc(user.uid);
-    syncOnSignIn(user.uid).finally(() => useAuthStore.setState({ syncing: false }));
+    syncOnSignIn(user.uid).finally(() => {
+      useAuthStore.setState({ syncing: false });
+      // Weigh-ins, check-ins and workouts wait for the profile, so the starting weight is the synced one.
+      syncProgressOnSignIn(user.uid).catch(() => {});
+    });
     // The food log syncs in the background; it never holds up the app.
     syncNutritionOnSignIn(user.uid).catch(() => {});
     syncFoodsOnSignIn(user.uid).catch(() => {});
@@ -86,6 +94,15 @@ useMealPlanStore.subscribe((s) => {
   const { uid } = useAuthStore.getState();
   if (uid && s.dirty) scheduleMealPlanPush(uid);
 });
+
+// Push weigh-ins, check-ins and workouts a moment after they change while signed in.
+const pushProgress = () => {
+  const { uid } = useAuthStore.getState();
+  if (uid) scheduleProgressPush(uid);
+};
+useWeightStore.subscribe((s) => s.dirty && pushProgress());
+useCheckInStore.subscribe((s) => s.dirty && pushProgress());
+useSessionStore.subscribe((s, prev) => s.dirtyMonths.length && s.dirtyMonths !== prev.dirtyMonths && pushProgress());
 
 /** Resolves once the auth listener has signed in and finished pulling the profile (8 s cap). */
 export function waitForProfileSync(): Promise<void> {

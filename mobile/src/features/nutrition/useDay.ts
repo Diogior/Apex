@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 
-import { dayTargets, nutritionFeedback, progress, sumMacros, targetFor, type EngineUser, type Macros, type NutritionEntry, type Nudge, type Progress } from '@/domain';
+import { nutritionFeedback, progress, sumMacros, targetFor, type Macros, type NutritionEntry, type Nudge, type Progress } from '@/domain';
 import { usePlan, useProgramStore } from '@/state/program';
-import { engineUser, useProfileStore } from '@/state/profile';
 import { entriesOn, today, useNutritionStore, type DayType } from '@/state/nutrition';
+import { useTargets } from './useTargets';
 
 export type DayView = {
   date: string;
@@ -20,14 +20,13 @@ export type DayView = {
 
 /** Today's targets, entries and progress for a date. Past and future days default to a training day. */
 export function useDay(date: string): DayView {
-  const web = useProfileStore((s) => s.web);
   const entries = useNutritionStore((s) => s.entries);
   const override = useNutritionStore((s) => s.dayType[date]);
   const { weeks } = usePlan();
   const weekIndex = useProgramStore((s) => s.weekIndex);
   const dayIndex = useProgramStore((s) => s.dayIndex);
 
-  const targets = useMemo(() => dayTargets(engineUser(web) as EngineUser), [web]);
+  const targets = useTargets();
   const scheduled = date === today() ? !weeks[weekIndex]?.days[dayIndex]?.rest : true;
   const dayType: DayType = override ?? (scheduled ? 'train' : 'rest');
   const isTrainDay = dayType === 'train';

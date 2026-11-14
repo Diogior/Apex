@@ -26,6 +26,9 @@ type ProgramState = {
   completed: Record<string, true>;
   /** "Swap all" choices: original exercise id → replacement id, for this program. */
   swaps: Record<string, string>;
+  /** Programs finished (every day of the last week done): program id → when it was first noticed. Kept when you switch programs. */
+  finished: Record<string, number>;
+  markFinished: (programId: string, ts: number) => void;
   setProgram: (programId: string) => void;
   /** Generator settings (level, goal, equipment, session minutes) without resetting progress. */
   setSettings: (s: Partial<Pick<ProgramState, 'level' | 'goal' | 'equipment' | 'sessionMinutes' | 'weakPoints' | 'targetLook' | 'effortModel'>>) => void;
@@ -38,6 +41,13 @@ type ProgramState = {
 
 export const dayId = (weekIndex: number, dayIndex: number) => `${weekIndex}-${dayIndex}`;
 
+/** A program is finished when every day of its last week is done. */
+export function programFinished(weekDayCounts: number[], completed: Record<string, true>): boolean {
+  const last = weekDayCounts.length - 1;
+  if (last < 0 || weekDayCounts[last] === 0) return false;
+  return Array.from({ length: weekDayCounts[last] }, (_, d) => d).every((d) => completed[dayId(last, d)]);
+}
+
 export const useProgramStore = create<ProgramState>()(
   persist(
     (set) => ({
@@ -47,6 +57,8 @@ export const useProgramStore = create<ProgramState>()(
       dayIndex: 0,
       completed: {},
       swaps: {},
+      finished: {},
+      markFinished: (programId, ts) => set((s) => (s.finished[programId] ? s : { finished: { ...s.finished, [programId]: ts } })),
       weakPoints: [],
       targetLook: 'classic',
       effortModel: 'perSet',
@@ -76,7 +88,7 @@ export const useProgramStore = create<ProgramState>()(
     {
       name: 'apex.program.v1',
       storage: createJSONStorage(() => kv),
-      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps }) => ({
+      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps, finished }) => ({
         programId,
         level,
         goal,
@@ -89,6 +101,7 @@ export const useProgramStore = create<ProgramState>()(
         dayIndex,
         completed,
         swaps,
+        finished,
       }),
     },
   ),

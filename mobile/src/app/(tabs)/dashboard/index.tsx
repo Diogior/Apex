@@ -1,16 +1,80 @@
-import { Card, Screen } from '@/ui';
-import { EmptyState } from '@/ui/EmptyState';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+
+import { latestWeight, type NextAction } from '@/domain';
+import { BodyweightCard, NextCard, ProgramWeekCard } from '@/features/dashboard/Cards';
+import { RingsCard, WeekDots } from '@/features/dashboard/Rings';
+import { CheckInSheet, WeighSheet } from '@/features/dashboard/Sheets';
+import { HabitsCard, HeatmapCard, LifetimeCard, MedalsCard, TrendsCard } from '@/features/dashboard/Stats';
+import { useProgress } from '@/features/dashboard/useProgress';
+import { useCheckInStore } from '@/state/checkins';
+import { useSessionStore } from '@/state/session';
+import { logWeight, useWeightEntries } from '@/state/weight';
+import { space } from '@/theme/tokens';
+import { Card, haptics, Screen, Text } from '@/ui';
+
+const prettyToday = () => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 export default function Dashboard() {
+  const data = useProgress();
+  const { stats } = data;
+  const weights = useWeightEntries();
+  const unit = useSessionStore((s) => s.unit);
+  const [weigh, setWeigh] = useState(false);
+  const [checkIn, setCheckIn] = useState(false);
+
+  const act = (kind: NextAction['kind']) => {
+    if (kind === 'weigh') setWeigh(true);
+    else if (kind === 'checkin') setCheckIn(true);
+    else if (kind === 'resume') router.push('/session');
+    else if (kind === 'setup') router.push('/');
+    else if (kind === 'train') router.navigate('/workout');
+    else if (kind === 'fuel') router.navigate('/nutrition');
+  };
+
   return (
-    <Screen title="Dashboard">
-      <Card>
-        <EmptyState
-          icon="dashboard"
-          title="Coming in step 6"
-          body="Train, Fuel and Track rings, bodyweight, weigh-ins, habits, lifetime stats and medals."
-        />
-      </Card>
-    </Screen>
+    <>
+      <Screen title="Dashboard" subtitle={prettyToday()}>
+        <Card style={{ gap: space.lg }}>
+          <RingsCard rings={data.rings} onTrack={() => setCheckIn(true)} />
+          <WeekDots week={data.week} />
+        </Card>
+        <NextCard next={data.next} onAction={act} />
+        <ProgramWeekCard program={data.program} totals={data.totals} unit={unit} />
+        <BodyweightCard entries={weights} unit={unit} onWeigh={() => setWeigh(true)} />
+        <HeatmapCard heat={stats.heat} streak={stats.weighStreak} />
+        <HabitsCard foodDots={stats.foodDots} workoutDots={stats.workoutDots} foodWeek={stats.foodThisWeek} workoutWeek={stats.workoutsThisWeek} />
+        <TrendsCard trends={stats.trends} unit={unit} />
+        <LifetimeCard stats={stats.lifetime} unit={unit} />
+        <MedalsCard medals={stats.medals} onOpen={() => router.push('/dashboard/medals')} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Weekly check-in" onPress={() => setCheckIn(true)} style={{ alignSelf: 'center', paddingVertical: space.sm }}>
+          <View>
+            <Text variant="caption" tone="secondary">
+              Weekly check-in
+            </Text>
+          </View>
+        </Pressable>
+      </Screen>
+
+      <WeighSheet
+        visible={weigh}
+        onClose={() => setWeigh(false)}
+        unit={unit}
+        startLb={latestWeight(weights)?.lb ?? null}
+        onSave={(lb) => {
+          logWeight(lb);
+          haptics.success();
+        }}
+      />
+      <CheckInSheet
+        visible={checkIn}
+        onClose={() => setCheckIn(false)}
+        onSave={(a) => {
+          useCheckInStore.getState().add(a);
+          haptics.success();
+        }}
+      />
+    </>
   );
 }

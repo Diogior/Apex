@@ -5,12 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   buildPlanDay,
-  dayTargets,
   defaultPlanSettings,
   describePlanIssues,
   planVersionFor,
   targetFor,
-  type EngineUser,
   type PlanAlt,
   type PlanDayType,
   type PlanMeal,
@@ -22,9 +20,9 @@ import { useDay } from '@/features/nutrition/useDay';
 import { MealCard } from '@/features/nutrition/planner/MealCard';
 import { SettingsForm } from '@/features/nutrition/planner/SettingsForm';
 import { SwapSheet, type SwapTarget } from '@/features/nutrition/planner/SwapSheet';
+import { useTargets } from '@/features/nutrition/useTargets';
 import { useFoodsStore } from '@/state/foods';
 import { useMealPlanStore } from '@/state/mealplan';
-import { engineUser, useProfileStore } from '@/state/profile';
 import { today } from '@/state/nutrition';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
@@ -38,7 +36,6 @@ export default function MealPlanScreen() {
   const { settings, plan } = store;
   const saved = useFoodsStore((s) => s.saved);
   const created = useFoodsStore((s) => s.created);
-  const web = useProfileStore((s) => s.web);
   const todayType = useDay(today()).dayType;
 
   const [dayType, setDayType] = useState<PlanDayType>(todayType);
@@ -47,7 +44,7 @@ export default function MealPlanScreen() {
   const [swap, setSwap] = useState<SwapTarget | null>(null);
 
   const library = useMemo(() => [...saved, ...created], [saved, created]);
-  const targets = useMemo(() => dayTargets(engineUser(web) as EngineUser), [web]);
+  const targets = useTargets();
   const target = targetFor(targets, dayType === 'train');
   const day = useMemo(() => (settings ? buildPlanDay({ settings, plan, dayType, version: settings.rotate ? version : 'A', target, library }) : null), [settings, plan, dayType, version, target, library]);
   const v: PlanVersion = settings?.rotate ? version : 'A';

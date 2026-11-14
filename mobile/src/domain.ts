@@ -1,6 +1,8 @@
 // Typed entry point to the shared program engine in ../src/domain/programs (plain JS).
 import * as calorieEngine from '@apex/domain/engine.js';
 import * as nutrition from '@apex/domain/nutrition/index.js';
+import * as prog from '@apex/domain/progress/index.js';
+import * as trends from '@apex/domain/trends.js';
 import * as engine from '@apex/domain/programs/index.js';
 
 /** Badge on a logger row: warm-up, working, myo-rep mini-set, drop set. */
@@ -395,3 +397,104 @@ export const planEntryName = nutrition.planEntryName as (items: PlanItem[]) => s
 export const scalePlanMeal = nutrition.scalePlanMeal as (meal: PlanMeal, grams?: Partial<Record<PlanSlot, number>>) => PlanMeal;
 export const planMealEntry = nutrition.planMealEntry as (meal: PlanMeal, ctx: { date: string; mealName?: MealName; grams?: Partial<Record<PlanSlot, number>>; hour?: number; now?: number; id?: string }) => NutritionEntry;
 export const pendingPlanMeals = nutrition.pendingPlanMeals as (meals: PlanMeal[], entries: NutritionEntry[], date: string) => PlanMeal[];
+
+// ── Progress: weight, check-ins, rings, workout totals (step 6a) ──────────────
+
+/** The session store calls pounds 'lbs'; the domain accepts either. */
+export type WeightUnit = 'kg' | 'lb' | 'lbs';
+export type WeightEntry = { id: string; ts: number; date: string; lb: number };
+export type WeightRange = '1W' | '1M' | '3M' | '6M' | '1Y' | 'All';
+export type WeightPoint = WeightEntry & { avg: number };
+export type CheckInEntry = { id: string; ts: number; sleep: number; stress: number; energy: number };
+
+export const LB_PER_KG = prog.LB_PER_KG as number;
+export const dayOf = prog.dayOf as (ts: number) => string;
+export const toDisplay = prog.toDisplay as (lb: number, unit: WeightUnit) => number;
+export const fromDisplay = prog.fromDisplay as (value: number, unit: WeightUnit) => number;
+export const weightEntry = prog.weightEntry as (lb: number, ts: number, id?: string) => WeightEntry;
+export const weightsFromV1 = prog.weightsFromV1 as (list: unknown) => WeightEntry[];
+export const latestWeight = prog.latestWeight as (entries: WeightEntry[]) => WeightEntry | null;
+export const weighedToday = prog.weighedToday as (entries: WeightEntry[], now: number) => boolean;
+export const WEIGHT_RANGES = Object.keys(prog.RANGES) as WeightRange[];
+export const rangeEntries = prog.rangeEntries as (entries: WeightEntry[], range: WeightRange, now: number) => WeightEntry[];
+export const movingAverage = prog.movingAverage as (entries: WeightEntry[], windowDays?: number) => WeightPoint[];
+export const weekChange = prog.weekChange as (entries: WeightEntry[]) => number | null;
+export const agoLabel = prog.ago as (ts: number, now: number) => string;
+export const plausibleWeight = prog.plausibleWeight as (value: number, unit: WeightUnit) => boolean;
+
+export const CHECKIN_LIMITS = prog.CHECKIN_LIMITS as Record<'sleep' | 'stress' | 'energy', { min: number; max: number; step: number; default: number }>;
+export const checkInEntry = prog.checkInEntry as (a: { sleep: number; stress: number; energy: number }, ts: number, id?: string) => CheckInEntry;
+export const checkInsFromV1 = prog.checkInsFromV1 as (list: unknown) => CheckInEntry[];
+export const lastCheckIn = prog.lastCheckIn as (entries: CheckInEntry[]) => number | null;
+export const checkedInRecently = prog.checkedInRecently as (last: number | null, now: number) => boolean;
+
+export type RingResult = { fraction: number; closed: boolean; label: string };
+export type Rings = {
+  train: RingResult & { rest: boolean; detail: string };
+  fuel: RingResult & { calOk: boolean; protein: number; proteinTarget: number; kcal: number; kcalTarget: number };
+  track: RingResult & { parts: { weighedIn: boolean; foodLogged: boolean; checkedIn: boolean } };
+  allClosed: boolean;
+};
+export type RingInputs = {
+  train: { rest?: boolean; plannedSets?: number; setsDone?: number; complete?: boolean };
+  fuel: { protein?: number; proteinTarget?: number; kcal?: number; kcalTarget?: number };
+  track: { weighedIn?: boolean; foodLogged?: boolean; checkedIn?: boolean };
+};
+export type NextAction = { kind: 'resume' | 'setup' | 'weigh' | 'train' | 'checkin' | 'fuel' | 'done' | 'track'; title: string; detail: string; cta: string | null };
+export const computeRings = prog.computeRings as (a: RingInputs) => Rings;
+export const nextAction = prog.nextAction as (a: { rings: Rings; liveSession: boolean; setUp: boolean; todayDay: { title: string; rest: boolean } | null; lastCheckInTs: number | null; firstSeenTs: number; now: number }) => NextAction;
+
+export type SetLike = { type: string; reps: number; weightKg: number };
+export type RecordLike = { id: string; ts: number; durationSec: number; exercises: { exerciseId: string; name?: string; sets: SetLike[] }[] };
+export const totalSets = prog.totalSets as (records: RecordLike[]) => number;
+export const totalVolumeKg = prog.totalVolumeKg as (records: RecordLike[]) => number;
+export const setsIn = prog.setsIn as (record: RecordLike) => number;
+export const legacyWorkouts = prog.legacyWorkouts as (history: unknown) => (RecordLike & { title: string; legacy: true })[];
+
+/** The goal's healthy weight-change corridor from the first weigh-in: x is a timestamp, y pounds. Null when the goal has no band. */
+export const weightCorridor = trends.weightCorridor as (points: { x: number; y: number }[], goal: string | undefined) => { x: number; lo: number; hi: number }[] | null;
+
+// ── Progress: calendar views, lifetime stats, trends, medals and XP (step 6b) ─
+
+export type Streaks = { current: number; best: number };
+export const lastDays = prog.lastDays as (today: string, n: number) => string[];
+export const streaks = prog.streaks as (days: Iterable<string>, today: string) => Streaks;
+export const thisWeek = prog.thisWeek as (days: Set<string>, today: string) => number;
+export type Dot = { date: string; on: boolean; today: boolean };
+export const dotGrid = prog.dotGrid as (days: Set<string>, today: string, n?: number) => Dot[];
+export type HeatCell = { date: string; on: boolean; future: boolean };
+export type Heatmap = { columns: HeatCell[][]; months: { col: number; label: string }[]; total: number };
+export const heatmap = prog.heatmap as (days: Set<string>, today: string, weeks?: number) => Heatmap;
+
+export type Lifetime = { workouts: number; foodDays: number; perWeek: number; timeSec: number; programs: number; volumeKg: number };
+export const lifetimeStats = prog.lifetimeStats as (a: { records: RecordLike[]; foodDays?: number; programsFinished?: number; now: number }) => Lifetime;
+
+export type MedalTier = 'bronze' | 'silver' | 'gold';
+export type Medal = { id: string; group: string; title: string; detail: string; tier: MedalTier; value: number; unit: string };
+export type NextMedal = Medal & { current: number; progress: number };
+export type Challenge = { id: string; title: string; detail: string; current: number; target: number; progress: number; earned: boolean };
+export type XpPart = { id: string; label: string; count: number; each: number | null; xp: number };
+export type XpLevel = { level: number; into: number; need: number; fraction: number; xp: number };
+export type MedalsResult = { earned: Medal[]; next: NextMedal[]; challenge: Challenge; streaks: { weigh: Streaks; food: Streaks }; prs: number; xp: { total: number; parts: XpPart[] }; level: XpLevel };
+export const computeMedals = prog.computeMedals as (a: { records: RecordLike[]; weighDays: Set<string>; foodDays: Set<string>; perfectDays?: number; checkIns?: number; programsFinished?: number; frequency?: number; today: string }) => MedalsResult;
+export const levelFor = prog.levelFor as (xp: number) => XpLevel;
+export const MEDAL_CONFIG = prog.MEDAL_CONFIG as { xp: Record<string, number>; tierXp: Record<MedalTier, number>; level: { baseCost: number; step: number; maxCost: number } };
+
+export type Trend = {
+  id: 'weight' | 'protein' | 'sets' | 'sessions' | 'strength';
+  /** How to write the numbers: pounds a week, a percentage, a plain count, or a load in kilograms. */
+  measure: 'weightRate' | 'percent' | 'count' | 'load';
+  label: string;
+  value: number;
+  baseline: number | null;
+  direction: 'up' | 'down' | 'flat';
+  good: boolean | null;
+  band?: { lo: number; hi: number } | null;
+  detail: string;
+};
+export const phoneTrends = prog.phoneTrends as (a: { now: number; weights?: { ts: number; lb: number }[]; proteinByDay?: Record<string, number>; proteinTarget?: number; records?: RecordLike[]; goal?: string }) => Trend[];
+
+export const isStartWeight = prog.isStartWeight as (e: WeightEntry) => boolean;
+export const realWeighIns = prog.realWeighIns as (entries: WeightEntry[]) => WeightEntry[];
+export const checkedInWithin = prog.checkedInWithin as (times: number[], now: number) => boolean;
+export const pastRings = prog.pastRings as (a: { date: string; trained: boolean; food: { p: number; kcal: number } | undefined; weighed: boolean; checkInTimes: number[]; goal: { p: number; kcal: number } }) => Rings;
