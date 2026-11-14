@@ -2,6 +2,7 @@
 import * as calorieEngine from '@apex/domain/engine.js';
 import * as nutrition from '@apex/domain/nutrition/index.js';
 import * as prog from '@apex/domain/progress/index.js';
+import * as remindersEngine from '@apex/domain/reminders.js';
 import * as trends from '@apex/domain/trends.js';
 import * as engine from '@apex/domain/programs/index.js';
 
@@ -498,3 +499,12 @@ export const isStartWeight = prog.isStartWeight as (e: WeightEntry) => boolean;
 export const realWeighIns = prog.realWeighIns as (entries: WeightEntry[]) => WeightEntry[];
 export const checkedInWithin = prog.checkedInWithin as (times: number[], now: number) => boolean;
 export const pastRings = prog.pastRings as (a: { date: string; trained: boolean; food: { p: number; kcal: number } | undefined; weighed: boolean; checkInTimes: number[]; goal: { p: number; kcal: number } }) => Rings;
+
+// ── Reminders: which local notifications to schedule (step 6c) ────────────────
+
+export type ReminderSettings = { weighIn: boolean; weighInTime: string; checkIn: boolean; checkInTime: string; fuel: boolean; fuelTime: string };
+export type PlannedReminder = { id: number; title: string; body: string; at: number };
+export const DEFAULT_REMINDERS = remindersEngine.DEFAULT_REMINDERS as ReminderSettings;
+export const buildReminders = remindersEngine.buildReminders as (a: { now: number; settings?: Partial<ReminderSettings>; weighedInToday?: boolean; lastCheckInTs?: number | null; firstSeenTs?: number; proteinLeft?: number }) => PlannedReminder[];
+export const shiftTime = remindersEngine.shiftTime as (hhmm: string, minutes: number) => string;
+export const timeLabel = remindersEngine.timeLabel as (hhmm: string) => string;

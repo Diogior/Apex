@@ -1,12 +1,11 @@
-import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { MEDAL_CONFIG } from '@/domain';
 import { Bar, MedalBadge, NextMedalRow } from '@/features/dashboard/Stats';
 import { useProgress } from '@/features/dashboard/useProgress';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Card, Icon, Screen, SectionLabel, Text } from '@/ui';
+import { BackButton, Card, Screen, SectionLabel, Text } from '@/ui';
 
 const TIER_NAME = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold' } as const;
 
@@ -26,9 +25,7 @@ export default function Medals() {
       title="Medals"
       subtitle={`Level ${lv.level} · ${medals.xp.total.toLocaleString('en-US')} XP`}
       right={
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to Dashboard" onPress={() => router.dismissTo('/dashboard')} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="back" size={16} color={c.textPrimary} />
-        </Pressable>
+        <BackButton to="/dashboard" label="Back to Dashboard" />
       }>
       <Card style={{ gap: space.md }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>

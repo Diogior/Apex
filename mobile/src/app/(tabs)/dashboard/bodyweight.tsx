@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -12,7 +11,7 @@ import { useSessionStore } from '@/state/session';
 import { deleteWeight, editWeight, logWeight, useWeightEntries } from '@/state/weight';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Button, Card, Chip, Icon, Screen, SectionLabel, StatTrio, Text } from '@/ui';
+import { BackButton, Button, Card, Chip, Screen, SectionLabel, StatTrio, Text } from '@/ui';
 
 const entryDate = (ts: number) => new Date(ts).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -47,9 +46,7 @@ export default function Bodyweight() {
         title="Bodyweight"
         subtitle={last ? `${weightText(last.lb, unit)} · ${agoLabel(last.ts, now)}` : 'No weigh-ins yet'}
         right={
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to Dashboard" onPress={() => router.dismissTo('/dashboard')} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="back" size={16} color={c.textPrimary} />
-          </Pressable>
+          <BackButton to="/dashboard" label="Back to Dashboard" />
         }>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {WEIGHT_RANGES.map((r) => (

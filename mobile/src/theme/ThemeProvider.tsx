@@ -1,9 +1,10 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { useAppearanceStore, type Appearance } from '@/state/appearance';
 import { dark, light, type Palette } from './tokens';
 
-export type Appearance = 'dark' | 'light' | 'system';
+export type { Appearance };
 
 type ThemeValue = {
   c: Palette;
@@ -14,15 +15,15 @@ type ThemeValue = {
 
 const ThemeContext = createContext<ThemeValue | null>(null);
 
-// Dark is the default. The choice is kept in memory for now; it moves into the
-// storage layer when that lands (build step 4).
+// Dark is the default. The choice is saved on the phone (state/appearance.ts).
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
-  const [appearance, setAppearance] = useState<Appearance>('dark');
+  const appearance = useAppearanceStore((s) => s.appearance);
+  const setAppearance = useAppearanceStore((s) => s.setAppearance);
   const isDark = appearance === 'system' ? system !== 'light' : appearance === 'dark';
   const value = useMemo(
     () => ({ c: isDark ? dark : light, isDark, appearance, setAppearance }),
-    [isDark, appearance],
+    [isDark, appearance, setAppearance],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

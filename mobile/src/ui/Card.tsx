@@ -20,6 +20,7 @@ export function Card({ onPress, padded = true, style, children, ...rest }: CardP
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={rest.accessibilityLabel}
       onPress={() => {
         tap();
         onPress();

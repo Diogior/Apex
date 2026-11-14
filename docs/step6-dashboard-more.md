@@ -61,6 +61,17 @@ Sources: SPEC §4.5, §4.6, §5.4, §5.5, §5.6; rebuild-plan §3 and §7; the w
 - **Lifetime grid** shows plain numbers with units in the captions ("Hours trained", "Lifted (lb)"), because long values were cut off on narrow phones.
 - **Back from Bodyweight and Medals** uses `router.dismissTo('/dashboard')`. `navigate` was stacking a second Dashboard on every round trip (found in 6b, present since 6a).
 
+## Built in 6c (what differs from the design below)
+
+- **Units** is one chip pair in More. It is the logger's existing setting (`apex.session.v1`), so there is a single source; new installs default to lb. It stays on this phone and does not sync between devices.
+- **Appearance** is now saved on the phone (`apex.appearance.v1`); it used to reset on every launch.
+- **Profile** edits name, sex, age, height, activity, goal and training experience. Age and height use steppers. Weight is read-only with a **Log weight** button, and shows live targets for a training day. Unknown fields from the web profile are kept.
+- **Reminders** (`src/domain/reminders.js`, ported and committed here) gained a time for the weekly check-in, so each of the three has a switch and a time (15-minute steps). They are rebuilt when a setting changes, when you log a weigh-in, food or check-in, and when the app returns to the front (`useReminderSync`, mounted in the tabs). Settings stay on the phone. Turning one on asks for permission; **Send a test reminder** appears once it's granted. The web build has no notifications and says so.
+- **Plans, Shop** are placeholder pages (Free is marked current, the rest "Coming soon"). **Privacy, Terms** are short draft pages describing how the app works today, with a notice that final wording replaces them.
+- **Support:** only Privacy and Terms; **Message support** stays hidden until there is an address.
+- **Developer → Design kit** shows only in development builds. The footer shows the real app version.
+- `expo-notifications` was added to the app (it was in the stack list but not installed) with its config plugin.
+
 ## 6a: Data, rings, program week, bodyweight
 
 ### Data (new versioned keys; old keys are read, never written)

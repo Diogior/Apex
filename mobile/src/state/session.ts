@@ -35,7 +35,7 @@ export const useSessionStore = create<SessionState>()(
       active: null,
       history: [],
       dirtyMonths: [],
-      unit: 'kg',
+      unit: 'lbs',
       autoRest: true,
       start: (active) => set({ active }),
       update: (fn) => {
