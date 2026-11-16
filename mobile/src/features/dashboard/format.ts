@@ -9,7 +9,8 @@ export const weightText = (lb: number, unit: WeightUnit) => `${toDisplay(lb, uni
 /** A signed change in pounds as text in the display unit: "+0.4 lb". */
 export function changeText(lb: number, unit: WeightUnit) {
   const v = toDisplay(Math.abs(lb), unit);
-  return `${lb > 0 ? '+' : lb < 0 ? '−' : ''}${v} ${unitLabel(unit)}`;
+  // A change that rounds to zero has no sign ("0 lb", never "+0 lb").
+  return `${v === 0 ? '' : lb > 0 ? '+' : '−'}${v} ${unitLabel(unit)}`;
 }
 
 /** Total weight lifted, from kilograms: "12,400 lb" up to 9,999, then "12.4k lb", then "1.2M lb". */

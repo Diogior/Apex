@@ -1,15 +1,21 @@
 import { useMemo } from 'react';
 
 import { dayTargets, type DayTargets, type EngineUser } from '@/domain';
+import { usePlanTargets } from '@/features/plan/usePlan';
 import { engineUser, useProfileStore } from '@/state/profile';
-import { useWeightEntries } from '@/state/weight';
 
 /**
- * Train and rest targets from the profile and the weigh-in log, the way the web app works them out:
- * the calorie engine uses your weight trend, not just the weight you entered once.
+ * Training-day and rest-day targets from your plan (src/domain/plan): maintenance + your goal's calories + this week's
+ * nudge, split by your training days. Falls back to a weight-based estimate while the profile is incomplete.
  */
 export function useTargets(): DayTargets {
+  const plan = usePlanTargets();
   const web = useProfileStore((s) => s.web);
-  const weights = useWeightEntries();
-  return useMemo(() => dayTargets(engineUser(web) as EngineUser, { weightLog: weights.map((e) => ({ ts: e.ts, weight: e.lb })) }), [web, weights]);
+  return useMemo(() => {
+    if (plan) {
+      const day = ({ kcal, p, c, f }: DayTargets['train']) => ({ kcal, p, c, f });
+      return { train: day(plan.train), rest: day(plan.rest), cycling: plan.cycling, source: 'plan' };
+    }
+    return dayTargets(engineUser(web) as EngineUser);
+  }, [plan, web]);
 }

@@ -93,10 +93,11 @@ export function levelFor(xp) {
  * @param {number} a.perfectDays       days with all three rings closed
  * @param {number} a.checkIns          weekly check-ins made
  * @param {number} a.programsFinished
+ * @param {number} a.goalsReached     goal phases that ended because the target was hit
  * @param {number} a.frequency         sessions per week in the program (sizes the monthly challenge)
  * @param {string} a.today             YYYY-MM-DD
  */
-export function computeMedals({ records, weighDays, foodDays, perfectDays = 0, checkIns = 0, programsFinished = 0, frequency = 4, today }) {
+export function computeMedals({ records, weighDays, foodDays, perfectDays = 0, checkIns = 0, programsFinished = 0, goalsReached = 0, frequency = 4, today }) {
   const prs = countPRs(records);
   const weigh = streaks(weighDays, today);
   const food = streaks(foodDays, today);
@@ -108,6 +109,7 @@ export function computeMedals({ records, weighDays, foodDays, perfectDays = 0, c
     line('foodStreak', cfg.foodStreak, food.best, food.current, (n) => `${n}-day food streak`, (n) => `Log your food ${n} days in a row`, 'days'),
     line('perfectDays', cfg.perfectDays, perfectDays, perfectDays, (n) => (n === 1 ? 'Perfect day' : `${n} perfect days`), (n) => `Close all three rings on ${n === 1 ? 'a day' : `${n} days`}`, 'days'),
     line('programs', cfg.programs, programsFinished, programsFinished, (n) => (n === 1 ? 'Program finished' : `${n} programs finished`), (n) => `Finish ${n === 1 ? 'a program' : `${n} programs`}`, 'programs'),
+    line('goals', cfg.goals, goalsReached, goalsReached, (n) => (n === 1 ? 'Goal reached' : `${n} goals reached`), (n) => `Reach ${n === 1 ? 'a goal' : `${n} goals`}`, 'goals'),
   ];
   const challenge = challenges(records, frequency, today);
   const earned = [

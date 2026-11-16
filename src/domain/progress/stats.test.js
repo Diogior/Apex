@@ -138,7 +138,7 @@ describe('medals', () => {
   it('starts empty, with the first step of each line coming up', () => {
     const m = computeMedals(base);
     expect(m.earned).toEqual([]);
-    expect(m.next.map((n) => n.id)).toEqual(['sessions-10', 'prs-1', 'weighStreak-7', 'foodStreak-7', 'perfectDays-1', 'programs-1']);
+    expect(m.next.map((n) => n.id)).toEqual(['sessions-10', 'prs-1', 'weighStreak-7', 'foodStreak-7', 'perfectDays-1', 'programs-1', 'goals-1']);
     expect(m.xp.total).toBe(0);
     expect(m.level).toMatchObject({ level: 1, into: 0, need: 500 });
     expect(m.challenge).toMatchObject({ current: 0, earned: false });

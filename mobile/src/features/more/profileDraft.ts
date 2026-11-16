@@ -2,10 +2,16 @@ import type { Activity, GoalId, LevelId, Sex, WebProfile } from '@/state/profile
 
 // The editable part of the profile on the Profile screen. Weight is not here: it only changes through Log weight.
 
-export type ProfileDraft = { name: string; sex: Sex; age: number; heightIn: number; activity: Activity; goal: GoalId; level: LevelId };
+export type ProfileDraft = { name: string; sex: Sex; age: number; heightIn: number; activity: Activity; goal: GoalId; level: LevelId; bodyFat: number | null };
 
 export const AGE_RANGE = { min: 14, max: 90 };
 export const HEIGHT_RANGE = { min: 48, max: 90 };
+
+/** A body fat you entered (3–60%), or null when you haven't. */
+export function knownBodyFat(x: unknown): number | null {
+  const n = parseFloat(String(x ?? ''));
+  return n >= 3 && n <= 60 ? Math.round(n * 2) / 2 : null;
+}
 
 export function draftFromProfile(web: WebProfile | null): ProfileDraft {
   return {
@@ -16,6 +22,7 @@ export function draftFromProfile(web: WebProfile | null): ProfileDraft {
     activity: web?.activity ?? 'moderately_active',
     goal: web?.goal ?? 'bulk',
     level: web?.level ?? 'intermediate',
+    bodyFat: knownBodyFat(web?.bfPct),
   };
 }
 
@@ -25,7 +32,7 @@ export const draftValid = (d: ProfileDraft) =>
   d.name.trim().length > 0 && d.age >= AGE_RANGE.min && d.age <= AGE_RANGE.max && d.heightIn >= HEIGHT_RANGE.min && d.heightIn <= HEIGHT_RANGE.max;
 
 /** The fields to write back, in the web profile's shape (numbers as strings). Anything not edited here is left alone. */
-export const draftPatch = (d: ProfileDraft): WebProfile => ({ name: d.name.trim(), sex: d.sex, age: String(d.age), height: String(d.heightIn), activity: d.activity, goal: d.goal, level: d.level });
+export const draftPatch = (d: ProfileDraft): WebProfile => ({ name: d.name.trim(), sex: d.sex, age: String(d.age), height: String(d.heightIn), activity: d.activity, goal: d.goal, level: d.level, bfPct: d.bodyFat });
 
 /** Up to two capital letters for the avatar: "Dio Rosa" is "DR", "dio" is "D", nothing is "A". */
 export function initials(name: unknown): string {

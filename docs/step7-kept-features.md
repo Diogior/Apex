@@ -1,0 +1,215 @@
+# Step 7: The rest of the kept APEX features — design
+
+Status: **approved by Dio 2026-11-13**: decisions 1–9 as recommended. Designed on Opus; built on Sonnet.
+
+Sources:
+- SPEC §4.2 and §5.2–5.5, and rebuild-plan §4 and §5.
+- The web app's versions of each feature:
+  - `DashboardScreen`, `PhysiqueCheckInModal`, `analyzePhysique`
+  - `computeWeeklyDigest`, `generateIntelligenceReport`, `CoachScreen`, `PostPrepScreen`, `AdminScreen`, `generateGoalRationale`
+  - in `src/domain/engine.js`: `computeGoalConfig`, `computeProgressSnapshot`, `evaluateGoalRevision`, `computeNutritionAdjustment`, `runProtocolDecision`, `calcProtocol`
+- `api/chat.js` and `firestore.rules`.
+
+## In short
+
+- **Step 7 has three kinds of work:**
+  - **The APEX features the phone doesn't have yet:** the Goal card, physique check-in, coach chat, the AI weekly report, the rebound calculator and the client roster.
+  - **A gap in the calorie targets.** The phone's targets are simpler than the web's. They ignore your goal pacing, your weekly check-in, a saved rebound protocol, and part of the body-fat handling. The goal work fixes that, so it comes first.
+  - **Workout-tab items still marked "Coming soon":**
+    - Workout logs, Exercise library, Workout builder
+    - Calendar, Reorder days, Restart phase
+    - History and Schedule on workout detail
+    - Weekly volume per muscle
+
+    The audit kept these features, so they get built too.
+- **Seven parts, each tested on the phone and committed on its own:**
+
+| Part | What | Expo Go? |
+| --- | --- | --- |
+| **7a** | Goal card, goal pacing, and calorie targets that match the web | Yes |
+| **7b** | Physique check-in (3 photos, AI analysis, body fat updates your goal and targets) | Yes |
+| **7c** | Coach chat (More → Coach and "Train with coach") | Yes |
+| **7d** | AI weekly report, and the rebound calculator (More → Tools) | Yes |
+| **7e** | Workout logs, exercise library and per-exercise history, weekly volume per muscle | Yes |
+| **7f** | Workout builder with custom exercises, Calendar/Schedule, Reorder days, Restart phase, client roster | Yes |
+| **7g** | Apple Health | **No:** needs a development build |
+
+## What I found
+
+| Gap | Why it matters |
+| --- | --- |
+| **Phone targets ignore the goal.** The web adds a calorie adjustment, up to ±300 kcal a day, when your weight trend is off your goal's pace (`computeNutritionAdjustment`, or `runProtocolDecision` as a fallback). The phone passes 0. | Calories on the phone and the web can disagree, and the phone never corrects for a stalled cut or a too-fast bulk. |
+| **Phone targets ignore the check-in.** The web feeds the latest check-in into `computeUserState`, through the recovery score. The phone passes `null`. | Sleep, stress and energy are collected on the phone (6a) but do nothing yet. |
+| **No goal on the phone.** The goal target weight, goal body fat, ETA, weekly snapshots, revision suggestions and the "goal reached → maintain" switch exist only on the web. They live in `apex_goal_config_v1`, `apex_snapshots_v1` and `apex_goal_history_v1`. | SPEC §5.4 keeps the Goal card because "it drives the calorie targets". |
+| **A saved rebound protocol isn't applied.** On the web, a saved protocol (`apex_rebound_v3`) replaces the calorie targets entirely. | A Show Prep user's targets would be wrong on the phone. |
+| **The web roster only reads v1 data.** It reads `apex_weight_log_v1`, `apex_training_v2` and `apex_nutrition_v1`. | Clients who log on the phone (v2 docs) look inactive to the coach. |
+| **The coach on the web knows only the profile.** The prompt has name, weight, height, age, goal and level, and nothing about recent training, food or weight trend. | The phone has all that data locally, so the coach can be much more useful at no extra cost. |
+| **The AI proxy allows two models:** `claude-haiku-4-5-20251001` and `claude-sonnet-4-6`, with `max_tokens` up to 1,500 and a 4 MB body. | Every AI feature here has to use those. Changing the list means deploying `api/` from `main`. |
+
+## Shared data
+
+These docs keep the web app's shapes, so both apps read and write the **same v1 keys**, and the newest write wins:
+
+| Key | Holds |
+| --- | --- |
+| `apex_goal_config_v1` | One goal config |
+| `apex_snapshots_v1` | The last 52 progress snapshots |
+| `apex_goal_history_v1` | Closed goal phases |
+| `apex_physique_v1` | The last 24 physique analyses (results only; photos are never stored) |
+| `apex_rebound_v3` | `{ inputs, protocol, savedAt }` |
+
+CLAUDE.md asks for versioned keys only when a shape changes, and these shapes don't change. Sharing them means a goal set on the web shows on the phone and the other way round.
+
+Phone-only data:
+- **Coach chat history:** local only (decision 5).
+- **Last weekly report:** local cache.
+
+Sync for the shared docs follows the existing pattern: pull on sign-in, push a moment after a change.
+
+## Built in 7a: your plan, from onboarding (replaces the 7a design that followed the web engine)
+
+Dio, 2026-11-14: the web engine's goal logic didn't make sense on the phone (a lean-bulk target of 166 lb for someone at 175 lb and 10% body fat, and a rest day 900 kcal below a training day). Rule from now on: **onboarding answers and weigh-ins are the only inputs, and every screen shows the same numbers.** Decision 3 (shared web goal documents) is withdrawn.
+
+**One plan, `src/domain/plan/` (numbers in `planConfig.js`, marked COACH DECISION):**
+- **Maintenance** = Mifflin-St Jeor × your activity (no hidden extras).
+- **Your goal's calories are the number on the goal slider:** Lean Bulk +200, Perform +100, Maintain and Lifestyle 0, Recomp −250, Cut −500. The slider now reads them from the config, so it can't drift.
+- **Training and rest days** use the days per week you chose in onboarding (not your level). Training days get up to +150 kcal of carbs and rest days give it back, so the week averages out; the gap is capped at 400 kcal.
+- **Protein** comes from your lean mass (your body fat, or an estimate when you haven't entered one); fat from body weight; carbs fill the rest.
+- **Pace** follows from the goal's calories: +200 a day is +0.4 lb a week; −500 is −1 lb. Recomp is −0.25 (new muscle offsets about half on the scale).
+- **Target** = your start weight + pace × the goal's phase length (16 weeks for a bulk, 12 for a cut). You can set your own, but a gain needs a target above where you are and a loss one below. ETA = distance ÷ pace.
+- **Body fat** is entered in onboarding (optional) and on the Profile screen. Body fat at the target assumes half of a gain is lean mass and 85% of a loss is fat. When it isn't entered, the card says "estimated" and points to Profile.
+- **Pace check:** your trend uses only the weigh-ins since this goal started (at most 14 days). It shows after 4 weigh-ins over a week; calories only move after 6 weigh-ins over 10 days, by (goal pace − your pace) × 500 kcal, in 50 kcal steps, at most ±250 a day.
+- **Target reached** (within 1 lb, or past it): Maintain, New target, or Change goal.
+- **Stored as one document, `apex_goal_v2`**: when the goal started, at what weight, your own target if any, and the goals before it. The newer copy wins. The web's `apex_goal_config_v1`, snapshots and goal history are not read. When the profile's goal changes (here or elsewhere) a new goal starts from that day's weight.
+- **The weekly check-in no longer changes calories.** In the web engine it only fed advice that never changed calories, so nothing is lost.
+- **plan-ready, the macro bar, the meal planner, Profile and the Goal card** all read this plan. plan-ready's "See how it's calculated" walks through the same five steps.
+
+**Kept from the first 7a build:**
+- **Engine bug fix:** in the shared `src/domain/engine.js`, `computeNutritionAdjustment` no longer adds calories to a cut that is on pace or stalled. The web app on `main` still has the bug until it gets this file.
+- **"Goals reached" medals:** 1 earns silver and 3 earn gold.
+
+## 7b: Physique check-in
+
+- **Physique card (Dashboard):** last scan's body fat, lean mass, category, and the date. It has **New scan** and **Enter body fat**, the web's manual tab.
+- **Flow (full screen):**
+  1. **Intro:** tips for lighting, minimal clothing, no flexing, full body in frame.
+  2. **Photos:** front, side and back in a `CameraView`, the same camera as the scanner, with a pose silhouette drawn over it. "Choose from library" uses `expo-image-picker`.
+  3. **Resize:** each photo is cut down to about 1024 px JPEG with `expo-image-manipulator`, so all three stay well under the proxy's 4 MB.
+  4. **Analysis:** Sonnet with the web's prompt and its JSON shape, parsed by a domain function (`parsePhysiqueJson`, with range checks).
+  5. **Results:** body fat, lean mass, category, how your goal lines up, strengths, lagging areas, projected outcome, and the coach's assessment.
+  6. **Update my profile:** saves the result. It sets `bfPct` and the current weight on the profile and rebuilds the goal config, so targets update straight away. This is the same path as the web's `applyBodyFat`.
+- **Photos are never stored or uploaded anywhere** except in the one analysis request (decision 4).
+- **History:** a list of past scans with the body-fat trend.
+
+## 7c: Coach
+
+- **Where:** More → Coach, and "Train with coach" in the Workout menu.
+- **Chat screen:**
+  - **Messages:** bubbles, a typing indicator, and quick-prompt chips. The chips are written fresh, based on the web's eight.
+  - **Photos:** attach up to 4 for physique feedback.
+  - **Keyboard:** the input sits above the keyboard and the tab bar.
+- **Model:** Haiku (`claude-haiku-4-5-20251001`), 1,200 tokens, the web's coaching system prompt.
+- **Context, added to the system prompt (decision 5):**
+  - your profile
+  - today's targets and what you've eaten
+  - the last 14 days of weight trend and your goal pace
+  - the last 3 workouts (top sets) and your program's week
+  - your latest check-in and any physique scan
+- **Messages the coach starts on its own, as on the web.** These are delivered once, when you next open the chat:
+  - **Goal analysis:** when a new goal is set, Sonnet writes a short rationale (the web's `generateGoalRationale`).
+  - **Weekly progress update:** the web's `computeWeeklyDigest`, plain text with no AI call.
+  - **Post-workout recap:** built from the logger's summary (sets, PRs, next loads), with no AI call.
+- **History:** kept on the phone, the last 100 messages, with **Clear chat** in the menu.
+- **No account:** if you're signed out, the coach asks you to sign in, because the proxy needs your account.
+
+## 7d: AI weekly report and rebound calculator
+
+**Weekly report:**
+- **Dashboard card:** "Your week in review" with **Generate**, and **Read again** once a report exists.
+- **Content:** Sonnet, the web's four sections (Current state, Progress assessment, Critical factor, This week's priority), and the same numbers block, built from phone data.
+- **Cadence:** one report is cached per week. A new one can be generated after 7 days, or sooner with a confirmation, because it is a paid call.
+- **Ask the coach:** opens the coach with the report as context.
+
+**Rebound calculator (More → Tools → Rebound):**
+- **Inputs:** stage weight, stage calories, prep length, and mode (reverse diet or straight to maintenance). It runs `calcProtocol` as is.
+- **Display:** the phases, the rules, the ceiling and the surplus, restyled. Phase colours come from the theme.
+- **Start this protocol:** saves it and makes it **drive your targets**. Unlike the web, which is always stuck on phase 1, the phase moves on by weeks since the start (decision 7).
+- **While it runs:** Nutrition and the Goal card show "Rebound: week N", and there's an **End rebound** button.
+- **Show Prep users** see Tools → Rebound near the top of More.
+
+## 7e: Workout logs, exercise library, weekly volume
+
+- **Workout logs** (Workout menu):
+  - Finished workouts by date, with web workouts marked "Web".
+  - A session detail screen: exercises, sets, volume, PRs and effort.
+  - A **By exercise** view with notes and feedback over time. This is the web's feedback archive.
+- **History** on workout detail opens the logs filtered to that day.
+- **Exercise library** (Workout home tile):
+  - Search and filter the catalogue by muscle and equipment.
+  - An exercise page with muscles, equipment, cues and a placeholder clip.
+  - Your history and estimated-max chart for that exercise.
+- **Weekly volume per muscle** (Dashboard card): working sets per muscle this week against the volume landmarks in `trainingConfig.js`. It flags below MEV and above MRV, the same alerts as the web.
+
+## 7f: Builder, schedule, roster
+
+- **Workout builder:**
+  - Make a custom workout from the library, with series and sets, save it, and start it in the logger.
+  - Custom exercises get AI muscle tagging (Haiku, the web's `exerciseTagAI` prompt).
+- **Calendar / Schedule:** a month view of planned and done days. "Schedule" on workout detail moves a day to a date.
+- **Reorder days:** drag to reorder this week's days, with Reset order.
+- **Restart phase:** restart the current phase or the program, with a confirmation. Completed history is kept.
+- **Client roster (More → Clients, accounts with the admin claim only):**
+  - **List:** each client with goal, current weight, goal weight and trend, sessions, and last workout.
+  - **Client detail:** weight chart, today's food, recent workouts, goal config.
+  - **Data:** reads both v1 and v2 docs, so phone users show up.
+  - **No setup change:** reads only, and the existing rules already allow this.
+
+## 7g: Apple Health
+
+- **Package:** `@kingstinct/react-native-healthkit` in an **EAS development build**. From then on Dio tests with that build instead of Expo Go, and Expo Go still works for everything else.
+- **Scope (decision 8):**
+  - **Read** weight and body fat into the weight log, without duplicates and with the source marked.
+  - **Write** finished workouts, and weigh-ins logged in APEX.
+- **Needs from Dio:** an Apple Developer account (paid) and a one-time `eas build --profile development`. I'll write the steps.
+
+## Tests
+
+- **Domain (Vitest):**
+  - **Calorie adjustment:** the data conversions and parity with the web engine on the same inputs.
+  - **Goal card:** status and progress maths.
+  - **Snapshots and revisions:** when they fire.
+  - **Rebound:** which phase is active by date.
+  - **Physique:** JSON parsing and range checks.
+  - **Coach:** context building (no personal data beyond the profile and logs) and digest text.
+  - **Weekly volume:** counts per muscle.
+  - **Roster:** v1 and v2 merge.
+- **Phone:** stores and sync for the shared docs, and chat history trimming.
+- **Headless browser:**
+  - Goal card states, physique flow with a stubbed AI response, coach send and receive (stubbed).
+  - Rebound start and end changing the targets, logs and library navigation, builder save and start.
+- **On the phone:** camera and photos, real AI calls, notifications from 6c still working, and Apple Health.
+
+## Decisions for Dio
+
+1. **The 7a–7g split and order.** Recommended:
+   - Targets and goal first, because they change numbers you already rely on.
+   - Then the AI features.
+   - Then the Workout-tab items.
+   - Apple Health last.
+2. **Calorie targets start adjusting** by goal pace (at most ±300 kcal a day) and by your check-in, exactly as on the web. Recommended. Expect your phone numbers to move once you have 7 or more weigh-ins.
+3. **Shared v1 docs for goal, snapshots, physique and rebound**, so the web and the phone agree, with the newest write winning. Recommended.
+4. **Physique photos are not stored,** only the analysis, as on the web. Recommended. The alternative is to keep them on the phone only, for a before-and-after view.
+5. **Coach:** richer context from your live data, and chat history kept on the phone (last 100 messages, not synced). Recommended.
+6. **AI models stay as the proxy allows:** Haiku for chat and tagging, Sonnet for physique, report and goal rationale. Changing them means editing `api/chat.js` and deploying it from `main`; that can be done later on its own.
+7. **Rebound protocol** moves through its phases by week and can be ended. Recommended over the web's "always phase 1".
+8. **Apple Health:** read weight and body fat; write workouts and weigh-ins. Recommended. It needs your Apple Developer account.
+9. **Weekly report:** one cached report per week, regenerate on demand with a confirmation. Recommended.
+
+## Model routing
+
+| Work | Model |
+| --- | --- |
+| This design | Opus |
+| 7a, 7b, 7d, 7e, 7f builds | Sonnet |
+| 7c coach prompt and context wording | Opus (short pass), then Sonnet builds |
+| 7g dev-build setup notes | Sonnet |

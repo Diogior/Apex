@@ -137,6 +137,8 @@ export function useDashboard(): DashboardData {
       lastCheckInTs: lastCheckIn,
       firstSeenTs: first,
       now,
+      // The Bodyweight card asks for today's weigh-in; Next shouldn't ask too.
+      weighOnCard: true,
     });
 
     return {

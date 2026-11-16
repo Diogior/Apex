@@ -9,6 +9,9 @@ import { useNow } from '@/features/dashboard/useNow';
 import { useTargets } from '@/features/nutrition/useTargets';
 import { ACTIVITIES, GOALS, LEVELS } from '@/features/onboarding/options';
 import { AGE_RANGE, HEIGHT_RANGE, draftChanged, draftFromProfile, draftPatch, draftValid, heightLabel, type ProfileDraft } from '@/features/more/profileDraft';
+import { BodyFatField } from '@/features/plan/BodyFatField';
+import { usePlanTargets } from '@/features/plan/usePlan';
+import { startGoal } from '@/state/goal';
 import { useProfileStore } from '@/state/profile';
 import { useSessionStore } from '@/state/session';
 import { logWeight, useWeightEntries } from '@/state/weight';
@@ -24,6 +27,7 @@ export default function Profile() {
   const unit = useSessionStore((s) => s.unit);
   const entries = useWeightEntries();
   const targets = useTargets();
+  const plan = usePlanTargets();
   const now = useNow();
   const saved = useMemo(() => draftFromProfile(web), [web]);
   const [draft, setDraft] = useState<ProfileDraft>(saved);
@@ -37,6 +41,9 @@ export default function Profile() {
 
   const save = () => {
     update(draftPatch(draft));
+    // A new goal starts a new phase (the old one is closed as revised), the same as on the web.
+    // A new goal starts a new phase from today's weight; the old one is closed as revised.
+    if (draft.goal !== saved.goal) startGoal(draft.goal, last?.lb ?? (Number(web?.weight) || 0));
     haptics.success();
     router.dismissTo('/more');
   };
@@ -70,6 +77,13 @@ export default function Profile() {
           <Stepper label="Age" value={draft.age} text={`${draft.age}`} min={AGE_RANGE.min} max={AGE_RANGE.max} step={1} onChange={(v) => set('age', v)} />
           <Stepper label="Height" value={draft.heightIn} text={heightLabel(draft.heightIn)} min={HEIGHT_RANGE.min} max={HEIGHT_RANGE.max} step={1} onChange={(v) => set('heightIn', v)} />
         </Card>
+
+        <View>
+          <SectionLabel>Body fat</SectionLabel>
+          <Card>
+            <BodyFatField value={draft.bodyFat} onChange={(v) => set('bodyFat', v)} />
+          </Card>
+        </View>
 
         <View>
           <SectionLabel>Weight</SectionLabel>
@@ -135,7 +149,7 @@ export default function Profile() {
             {goal.kcal.toLocaleString('en-US')} kcal · {goal.p} g protein
           </Text>
           <Text variant="caption" tone="muted">
-            A training day, from your saved profile. They update when you save.
+            {plan && plan.adjustment !== 0 ? `Includes ${plan.adjustment > 0 ? '+' : '−'}${Math.abs(plan.adjustment)} kcal this week for your pace. ` : ''}A training day, from your saved profile. They update when you save.
           </Text>
         </Card>
 

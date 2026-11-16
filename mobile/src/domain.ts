@@ -1,6 +1,7 @@
 // Typed entry point to the shared program engine in ../src/domain/programs (plain JS).
 import * as calorieEngine from '@apex/domain/engine.js';
 import * as nutrition from '@apex/domain/nutrition/index.js';
+import * as planEngine from '@apex/domain/plan/index.js';
 import * as prog from '@apex/domain/progress/index.js';
 import * as remindersEngine from '@apex/domain/reminders.js';
 import * as trends from '@apex/domain/trends.js';
@@ -322,7 +323,7 @@ export const TEXT_MODEL = nutrition.TEXT_MODEL as string;
 export const PHOTO_MODEL = nutrition.PHOTO_MODEL as string;
 export const QUICK_PORTIONS = nutrition.QUICK_PORTIONS as QuickPortion[];
 export const itemFromFood = nutrition.itemFromFood as (name: string, grams: number) => ParsedItem;
-export const dayTargets = nutrition.dayTargets as (user: EngineUser, opts?: { calAdjustment?: number; weightLog?: unknown[] }) => DayTargets;
+export const dayTargets = nutrition.dayTargets as (user: EngineUser, opts?: { weightLb?: number; daysPerWeek?: number; adjustment?: number }) => DayTargets;
 export const targetFor = nutrition.targetFor as (t: DayTargets, isTrainDay: boolean) => Macros;
 export const nutritionFeedback = nutrition.nutritionFeedback as (eaten: Macros, goal: Macros) => Nudge[];
 export const convertV1 = nutrition.convertV1 as (state: unknown, existingIds?: Set<string>) => NutritionEntry[];
@@ -443,7 +444,7 @@ export type RingInputs = {
 };
 export type NextAction = { kind: 'resume' | 'setup' | 'weigh' | 'train' | 'checkin' | 'fuel' | 'done' | 'track'; title: string; detail: string; cta: string | null };
 export const computeRings = prog.computeRings as (a: RingInputs) => Rings;
-export const nextAction = prog.nextAction as (a: { rings: Rings; liveSession: boolean; setUp: boolean; todayDay: { title: string; rest: boolean } | null; lastCheckInTs: number | null; firstSeenTs: number; now: number }) => NextAction;
+export const nextAction = prog.nextAction as (a: { rings: Rings; liveSession: boolean; setUp: boolean; todayDay: { title: string; rest: boolean } | null; lastCheckInTs: number | null; firstSeenTs: number; now: number; weighOnCard?: boolean }) => NextAction;
 
 export type SetLike = { type: string; reps: number; weightKg: number };
 export type RecordLike = { id: string; ts: number; durationSec: number; exercises: { exerciseId: string; name?: string; sets: SetLike[] }[] };
@@ -477,7 +478,7 @@ export type Challenge = { id: string; title: string; detail: string; current: nu
 export type XpPart = { id: string; label: string; count: number; each: number | null; xp: number };
 export type XpLevel = { level: number; into: number; need: number; fraction: number; xp: number };
 export type MedalsResult = { earned: Medal[]; next: NextMedal[]; challenge: Challenge; streaks: { weigh: Streaks; food: Streaks }; prs: number; xp: { total: number; parts: XpPart[] }; level: XpLevel };
-export const computeMedals = prog.computeMedals as (a: { records: RecordLike[]; weighDays: Set<string>; foodDays: Set<string>; perfectDays?: number; checkIns?: number; programsFinished?: number; frequency?: number; today: string }) => MedalsResult;
+export const computeMedals = prog.computeMedals as (a: { records: RecordLike[]; weighDays: Set<string>; foodDays: Set<string>; perfectDays?: number; checkIns?: number; programsFinished?: number; goalsReached?: number; frequency?: number; today: string }) => MedalsResult;
 export const levelFor = prog.levelFor as (xp: number) => XpLevel;
 export const MEDAL_CONFIG = prog.MEDAL_CONFIG as { xp: Record<string, number>; tierXp: Record<MedalTier, number>; level: { baseCost: number; step: number; maxCost: number } };
 
@@ -508,3 +509,63 @@ export const DEFAULT_REMINDERS = remindersEngine.DEFAULT_REMINDERS as ReminderSe
 export const buildReminders = remindersEngine.buildReminders as (a: { now: number; settings?: Partial<ReminderSettings>; weighedInToday?: boolean; lastCheckInTs?: number | null; firstSeenTs?: number; proteinLeft?: number }) => PlannedReminder[];
 export const shiftTime = remindersEngine.shiftTime as (hhmm: string, minutes: number) => string;
 export const timeLabel = remindersEngine.timeLabel as (hhmm: string) => string;
+
+// ── Your plan: calories, macros and the goal, from onboarding and weigh-ins (step 7a) ─────────────
+
+export type PlanGoal = 'cut' | 'contest' | 'recomp' | 'maintain' | 'lifestyle' | 'perform' | 'bulk';
+export type BodyFat = { pct: number; estimated: boolean; leanLb: number };
+export type PlanTargets = {
+  goal: PlanGoal;
+  maintenance: { bmr: number; factor: number; kcal: number };
+  delta: number;
+  adjustment: number;
+  average: number;
+  train: Macros;
+  rest: Macros;
+  cycling: boolean;
+  trainingDays: number;
+  bodyFat: BodyFat;
+  proteinPerKgLean: number;
+};
+export type GoalPhase = { goal: PlanGoal; startTs: number; startWeight: number; targetWeight: number; endTs: number; endWeight: number; outcome: 'completed' | 'revised' };
+/** The stored goal (apex_goal_v2): when it started and at what weight, and your own target if you set one. */
+export type GoalDoc = { v: 2; goal: PlanGoal; startTs: number; startWeight: number; targetWeight: number | null; dismissedReached: number | null; history: GoalPhase[]; updatedAt: number };
+export type PaceStatus = 'on_track' | 'too_slow' | 'too_fast' | 'wrong_way' | 'drifting_up' | 'drifting_down' | 'not_enough_data';
+export type WeightTrend = { rate: number | null; count: number; spanDays: number; paceReady: boolean; adjustReady: boolean };
+export type GoalView = {
+  goal: PlanGoal;
+  hold: boolean;
+  start: { ts: number; weight: number };
+  current: number;
+  target: number;
+  suggested: number;
+  custom: boolean;
+  pace: number;
+  band: number;
+  trend: WeightTrend;
+  status: PaceStatus;
+  nudge: number;
+  progress: number | null;
+  change: number;
+  remaining: number;
+  eta: number | null;
+  weeksIn: number;
+  bodyFat: BodyFat;
+  targetBodyFat: number;
+  reached: boolean;
+  showReached: boolean;
+  phase: { number: number; completed: number };
+};
+export const PLAN_CONFIG = planEngine.PLAN_CONFIG as { dailyDelta: Record<PlanGoal, number>; weeklyPace: Record<PlanGoal, number>; phaseWeeks: Record<PlanGoal, number>; maxDayGap: number; [key: string]: unknown };
+export const planTargets = planEngine.planTargets as (profile: EngineUser, opts?: { weightLb?: number; daysPerWeek?: number; adjustment?: number }) => PlanTargets | null;
+export const goalView = planEngine.goalView as (a: { profile: EngineUser; doc: GoalDoc | null; weights: WeightEntry[]; now: number }) => GoalView;
+export const newGoal = planEngine.newGoal as (goal: string, weightLb: number, now: number) => GoalDoc;
+export const changeGoal = planEngine.changeGoal as (doc: GoalDoc, goal: string, weightLb: number, outcome: 'completed' | 'revised', now: number) => GoalDoc;
+export const setGoalTarget = planEngine.setTarget as (doc: GoalDoc, lb: number | null, now: number) => GoalDoc;
+export const dismissReached = planEngine.dismissReached as (doc: GoalDoc, now: number) => GoalDoc;
+export const goalsReached = planEngine.goalsReached as (doc: GoalDoc | null) => number;
+export const mergeGoalDoc = planEngine.mergeGoalDoc as (local: GoalDoc | null, remote: GoalDoc | null) => GoalDoc | null;
+export const suggestedTarget = planEngine.suggestedTarget as (goal: string, startWeight: number) => number;
+export const projectBodyFat = planEngine.projectBodyFat as (bfPct: number, fromLb: number, toLb: number) => number;
+export const validTarget = planEngine.validTarget as (lb: number) => boolean;
+export const goalOf = planEngine.goalOf as (goal: unknown) => PlanGoal;

@@ -72,11 +72,12 @@ export function computeRings({ train, fuel, track }) {
  * @param {number|null} a.lastCheckInTs
  * @param {number} a.firstSeenTs    when the account's data begins (no check-in nag in the first week)
  * @param {number} a.now
+ * @param {boolean} [a.weighOnCard]  the Bodyweight card already asks for today's weigh-in, so Next moves on to the step after
  */
-export function nextAction({ rings, liveSession, setUp, todayDay, lastCheckInTs, firstSeenTs, now }) {
+export function nextAction({ rings, liveSession, setUp, todayDay, lastCheckInTs, firstSeenTs, now, weighOnCard = false }) {
   if (liveSession) return { kind: 'resume', title: 'Resume your workout', detail: 'Your session is still running.', cta: 'Resume' };
   if (!setUp) return { kind: 'setup', title: 'Finish setting up', detail: 'Answer a few questions and APEX builds your plan.', cta: 'Set up' };
-  if (!rings.track.parts.weighedIn) return { kind: 'weigh', title: 'Log today’s weigh-in', detail: 'Regular weigh-ins keep your trend and your targets accurate.', cta: 'Log weight' };
+  if (!weighOnCard && !rings.track.parts.weighedIn) return { kind: 'weigh', title: 'Log today’s weigh-in', detail: 'Regular weigh-ins keep your trend and your targets accurate.', cta: 'Log weight' };
   if (todayDay && !todayDay.rest && !rings.train.closed) return { kind: 'train', title: `Start ${todayDay.title}`, detail: rings.train.detail, cta: 'Open workout' };
   const sinceCheckIn = typeof lastCheckInTs === 'number' ? (now - lastCheckInTs) / DAY : Infinity;
   const accountDays = (now - firstSeenTs) / DAY;

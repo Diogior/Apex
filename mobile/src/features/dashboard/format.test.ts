@@ -16,6 +16,8 @@ describe('dashboard formatting', () => {
     expect(changeText(-1, 'lb')).toBe('−1 lb');
     expect(changeText(0, 'kg')).toBe('0 kg');
     expect(changeText(-2.2, 'kg')).toBe('−1 kg');
+    expect(changeText(0.03, 'lbs')).toBe('0 lb');
+    expect(changeText(-0.04, 'kg')).toBe('0 kg');
   });
 
   it('shortens total weight lifted as it grows, from kilograms', () => {

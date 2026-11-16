@@ -13,6 +13,7 @@ import {
   computeUserState,
   computeNutritionTargets,
   computeGoalVector,
+  computeNutritionAdjustment,
 
   linearRegression,
 } from "./engine.js";
@@ -183,5 +184,46 @@ describe("perform goal (small performance surplus, added for the phone onboardin
   it("has its own goal vector and rate info", () => {
     expect(computeGoalVector("perform").performance).toBeGreaterThan(0.5);
     expect(getGoalRateInfo("perform")).toMatchObject({ dir: 1 });
+  });
+});
+
+describe("computeNutritionAdjustment", () => {
+  // A cut from 200 to 185 at a pace of 0.75 lb a week; idealWeeklyRate is stored as a size, not signed.
+  const cut = { idealWeeklyRate: 0.75, isDualTarget: false, startWeight: 200, effectiveGoalWeight: 185 };
+  const bulk = { idealWeeklyRate: 0.4, isDualTarget: false, startWeight: 180, effectiveGoalWeight: 190 };
+  const trend = (rate) => ({ rate, dataPoints: 14, confidence: 0.9 });
+
+  it("leaves a cut alone while it is on pace", () => {
+    expect(computeNutritionAdjustment(cut, trend(-0.75))).toBe(0);
+    expect(computeNutritionAdjustment(cut, trend(-0.7))).toBe(0);
+  });
+
+  it("takes calories off a cut that has stalled or is going the wrong way", () => {
+    expect(computeNutritionAdjustment(cut, trend(0))).toBe(-300);
+    expect(computeNutritionAdjustment(cut, trend(-0.3))).toBe(-225);
+    expect(computeNutritionAdjustment(cut, trend(0.5))).toBe(-300);
+  });
+
+  it("adds calories to a cut that is dropping too fast", () => {
+    expect(computeNutritionAdjustment(cut, trend(-1.25))).toBe(250);
+  });
+
+  it("works the other way for a bulk", () => {
+    expect(computeNutritionAdjustment(bulk, trend(0.4))).toBe(0);
+    expect(computeNutritionAdjustment(bulk, trend(0.1))).toBe(150);
+    expect(computeNutritionAdjustment(bulk, trend(1.0))).toBe(-300);
+  });
+
+  it("follows a target you set yourself", () => {
+    // A cut whose target the person moved above the starting weight now aims up.
+    expect(computeNutritionAdjustment({ ...cut, effectiveGoalWeight: 205 }, trend(0))).toBe(300);
+  });
+
+  it("does nothing without a direction, enough data, or a clear trend", () => {
+    expect(computeNutritionAdjustment({ ...cut, effectiveGoalWeight: 200 }, trend(0))).toBe(0);
+    expect(computeNutritionAdjustment({ ...cut, isDualTarget: true }, trend(0))).toBe(0);
+    expect(computeNutritionAdjustment(cut, { rate: 0, dataPoints: 5, confidence: 0.9 })).toBe(0);
+    expect(computeNutritionAdjustment(cut, { rate: 0, dataPoints: 14, confidence: 0.3 })).toBe(0);
+    expect(computeNutritionAdjustment(null, trend(0))).toBe(0);
   });
 });

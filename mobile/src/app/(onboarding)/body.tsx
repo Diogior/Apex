@@ -2,7 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 
+import { knownBodyFat } from '@/features/more/profileDraft';
 import { ObScreen, Ruler } from '@/features/onboarding/ObParts';
+import { BodyFatField } from '@/features/plan/BodyFatField';
 import { useProfileStore, type Sex } from '@/state/profile';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
@@ -19,6 +21,7 @@ export default function BodyStep() {
   const [age, setAge] = useState(() => Math.round(Number(web?.age) || 25));
   const [name, setName] = useState(() => String(web?.name ?? ''));
   const [heightUnit, setHeightUnit] = useState<'ftin' | 'cm'>('ftin');
+  const [bodyFat, setBodyFat] = useState<number | null>(() => knownBodyFat(web?.bfPct));
 
   const shownHeight = heightUnit === 'cm' ? Math.round(heightIn * 2.54) : heightIn;
   const setShownHeight = (v: number) => setHeightIn(heightUnit === 'cm' ? Math.round(v / 2.54) : v);
@@ -27,10 +30,10 @@ export default function BodyStep() {
     <ObScreen
       step={2}
       title="About you"
-      subtitle="Height, age and sex set your maintenance calories; the formula needs all three."
+      subtitle="Height, age and sex set your maintenance calories. Body fat, if you know it, sets your protein and your target."
       disabled={!name.trim()}
       onNext={() => {
-        update({ name: name.trim(), sex, height: String(heightIn), age: String(age) });
+        update({ name: name.trim(), sex, height: String(heightIn), age: String(age), bfPct: bodyFat });
         router.push('/goal');
       }}>
       <View style={{ gap: space.xl }}>
@@ -74,6 +77,10 @@ export default function BodyStep() {
             {age}
           </Text>
           <Ruler min={14} max={90} value={age} onChange={setAge} />
+        </View>
+        <View>
+          <SectionLabel>Body fat (optional)</SectionLabel>
+          <BodyFatField value={bodyFat} onChange={setBodyFat} />
         </View>
       </View>
     </ObScreen>

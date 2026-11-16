@@ -110,11 +110,11 @@ describe('AI reply reader', () => {
 describe('targets', () => {
   const user = { weight: '180', height: '70', age: '30', sex: 'male', goal: 'bulk', level: 'intermediate', activity: 'moderately_active' };
 
-  it('gives train and rest goals from the engine', () => {
+  it('gives train and rest goals from the plan', () => {
     const t = dayTargets(user);
     expect(t.train.kcal).toBeGreaterThan(t.rest.kcal - 1);
     expect(t.train.p).toBeGreaterThan(100);
-    expect(t.source).not.toBe('fallback');
+    expect(t.source).toBe('plan');
   });
 
   it('uses the train numbers on both days when cycling is off', () => {

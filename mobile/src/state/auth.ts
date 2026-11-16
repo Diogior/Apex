@@ -10,12 +10,14 @@ import { create } from 'zustand';
 
 import { auth } from '@/data/firebase';
 import { scheduleFoodsPush, syncFoodsOnSignIn } from '@/data/foodsSync';
+import { scheduleGoalPush, syncGoalOnSignIn } from '@/data/goalSync';
 import { scheduleMealPlanPush, syncMealPlanOnSignIn } from '@/data/mealplanSync';
 import { schedulePush, syncNutritionOnSignIn } from '@/data/nutritionSync';
 import { pullProfile, pushProfile, touchUserDoc } from '@/data/profileSync';
 import { scheduleProgressPush, syncProgressOnSignIn } from '@/data/progressSync';
 import { useCheckInStore } from './checkins';
 import { useFoodsStore } from './foods';
+import { useGoalStore } from './goal';
 import { useMealPlanStore } from './mealplan';
 import { useNutritionStore } from './nutrition';
 import { useProfileStore } from './profile';
@@ -40,6 +42,7 @@ export function startAuthListener() {
   onAuthStateChanged(auth, (user: User | null) => {
     if (!user) {
       useAuthStore.setState({ status: 'out', uid: null, email: null, syncing: false });
+      useGoalStore.getState().markPulled(false);
       return;
     }
     useAuthStore.setState({ status: 'in', uid: user.uid, email: user.email, syncing: true });
@@ -48,6 +51,7 @@ export function startAuthListener() {
       useAuthStore.setState({ syncing: false });
       // Weigh-ins, check-ins and workouts wait for the profile, so the starting weight is the synced one.
       syncProgressOnSignIn(user.uid).catch(() => {});
+      syncGoalOnSignIn(user.uid).catch(() => {});
     });
     // The food log syncs in the background; it never holds up the app.
     syncNutritionOnSignIn(user.uid).catch(() => {});
@@ -93,6 +97,12 @@ useFoodsStore.subscribe((s) => {
 useMealPlanStore.subscribe((s) => {
   const { uid } = useAuthStore.getState();
   if (uid && s.dirty) scheduleMealPlanPush(uid);
+});
+
+// Push the goal a moment after it changes while signed in.
+useGoalStore.subscribe((s) => {
+  const { uid } = useAuthStore.getState();
+  if (uid && s.dirty) scheduleGoalPush(uid);
 });
 
 // Push weigh-ins, check-ins and workouts a moment after they change while signed in.

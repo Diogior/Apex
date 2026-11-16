@@ -21,6 +21,7 @@ export const MEDAL_CONFIG = {
     foodStreak: [[7, 'bronze'], [30, 'silver'], [100, 'gold']],
     perfectDays: [[1, 'bronze'], [10, 'silver'], [30, 'gold']],
     programs: [[1, 'silver'], [3, 'gold']],
+    goals: [[1, 'silver'], [3, 'gold']],
   },
   firstWorkoutTier: 'bronze',
 

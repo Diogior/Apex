@@ -908,7 +908,11 @@ export function computeNutritionAdjustment(goalConfig, weightTrend) {
   if (weightTrend.dataPoints < 7)                      return 0;  // need enough data
   if (weightTrend.confidence < 0.5)                    return 0;  // low-quality trend
 
-  const ideal    = goalConfig.idealWeeklyRate;          // e.g. -0.75 lbs/wk for cut
+  // idealWeeklyRate is stored as a size (0.75 for a cut); the direction comes from where the target sits
+  // against the starting weight. Without this a cut on pace was told to eat more.
+  const goalDir  = Math.sign((goalConfig.effectiveGoalWeight ?? goalConfig.goalWeight) - goalConfig.startWeight);
+  if (!goalDir) return 0;
+  const ideal    = goalConfig.idealWeeklyRate * goalDir; // e.g. -0.75 lbs/wk for cut
   const actual   = weightTrend.rate;                    // e.g. -0.30 lbs/wk
   const deviation = ideal - actual;                     // -0.45 → need bigger deficit
 

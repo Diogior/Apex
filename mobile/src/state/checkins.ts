@@ -53,6 +53,12 @@ export const useCheckInStore = create<CheckInState>()(
   ),
 );
 
+/** The newest check-in, or null. */
+export function useLatestCheckIn(): CheckInEntry | null {
+  const entries = useCheckInStore((s) => s.entries);
+  return useMemo(() => Object.values(entries).sort((a, b) => b.ts - a.ts)[0] ?? null, [entries]);
+}
+
 /** When the last check-in was, or null. */
 export function useLastCheckIn(): number | null {
   const entries = useCheckInStore((s) => s.entries);

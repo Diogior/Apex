@@ -1,17 +1,24 @@
 // Copy for the onboarding questions. All APEX-written; goals map straight onto
-// the calorie engine's ids and the program generator's GOAL_SCALE.
+// the plan's goal ids (src/domain/plan) and the program generator's GOAL_SCALE.
+import { PLAN_CONFIG } from '@/domain';
 import type { Activity, GoalId, LevelId, StyleId } from '@/state/profile';
 
 export type GoalOption = { id: GoalId; name: string; delta: string; desc: string };
 
-/** Slider stops, leanest to biggest. Deltas are the nominal daily targets; the plan screen shows the real ones. */
+/** "+200 kcal", "−500 kcal", "±0 kcal": the calories the plan really adds for a goal (src/domain/plan/planConfig.js). */
+const kcal = (id: GoalId) => {
+  const d = PLAN_CONFIG.dailyDelta[id as keyof typeof PLAN_CONFIG.dailyDelta] ?? 0;
+  return d === 0 ? '±0 kcal' : `${d > 0 ? '+' : '−'}${Math.abs(d)} kcal`;
+};
+
+/** Slider stops, leanest to biggest. The calories shown are the ones your plan uses. */
 export const GOALS: GoalOption[] = [
-  { id: 'cut', name: 'Cut', delta: '−500 kcal', desc: 'Drop fat while holding on to muscle. Protein stays high so the scale moves for the right reason.' },
-  { id: 'recomp', name: 'Recomp', delta: '−250 kcal', desc: 'Trade fat for muscle at roughly the same bodyweight. Slow on the scale, obvious in the mirror.' },
-  { id: 'maintain', name: 'Maintain', delta: '±0 kcal', desc: 'Hold your weight and build strength at maintenance calories.' },
-  { id: 'lifestyle', name: 'Lifestyle', delta: '±0 kcal', desc: 'Stay in shape without chasing a number. Flexible targets, no pressure weeks.' },
-  { id: 'perform', name: 'Perform', delta: '+100 kcal', desc: 'A small surplus to fuel heavy training. Strength first, minimal fat gain.' },
-  { id: 'bulk', name: 'Lean Bulk', delta: '+200 kcal', desc: 'Build muscle with a controlled surplus. Steady gain, not a bulk-and-regret.' },
+  { id: 'cut', name: 'Cut', delta: kcal('cut'), desc: 'Drop fat while holding on to muscle. Protein stays high so the scale moves for the right reason.' },
+  { id: 'recomp', name: 'Recomp', delta: kcal('recomp'), desc: 'Trade fat for muscle at roughly the same bodyweight. Slow on the scale, obvious in the mirror.' },
+  { id: 'maintain', name: 'Maintain', delta: kcal('maintain'), desc: 'Hold your weight and build strength at maintenance calories.' },
+  { id: 'lifestyle', name: 'Lifestyle', delta: kcal('lifestyle'), desc: 'Stay in shape without chasing a number. Flexible targets, no pressure weeks.' },
+  { id: 'perform', name: 'Perform', delta: kcal('perform'), desc: 'A small surplus to fuel heavy training. Strength first, minimal fat gain.' },
+  { id: 'bulk', name: 'Lean Bulk', delta: kcal('bulk'), desc: 'Build muscle with a controlled surplus. Steady gain, not a bulk-and-regret.' },
 ];
 
 export const ACTIVITIES: { id: Activity; name: string; desc: string; icon: 'rest' | 'person' | 'workout' | 'mountain' | 'timer' }[] = [

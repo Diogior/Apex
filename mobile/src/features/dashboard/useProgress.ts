@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import {
   addDays,
   computeMedals,
+  goalsReached,
   dotGrid,
   heatmap,
   lifetimeStats,
@@ -16,6 +17,7 @@ import {
   type Trend,
 } from '@/domain';
 import { useCheckInStore } from '@/state/checkins';
+import { useGoalStore } from '@/state/goal';
 import { today } from '@/state/nutrition';
 import { useProfileStore } from '@/state/profile';
 import { useProgramStore } from '@/state/program';
@@ -48,6 +50,7 @@ export function useProgress(): ProgressData {
   const goal = useProfileStore((s) => s.web?.goal);
   const frequency = useProfileStore((s) => s.training.daysPerWeek);
   const finished = useProgramStore((s) => s.finished);
+  const goalDoc = useGoalStore((s) => s.doc);
   const checkIns = useCheckInStore((s) => s.entries);
   const { records, index, trainGoal, rings } = dash;
 
@@ -65,7 +68,7 @@ export function useProgress(): ProgressData {
       if (r.allClosed) perfectDays++;
     }
 
-    const medals = computeMedals({ records, weighDays: index.weighDays, foodDays, perfectDays, checkIns: Object.keys(checkIns).length, programsFinished, frequency, today: todayKey });
+    const medals = computeMedals({ records, weighDays: index.weighDays, foodDays, perfectDays, checkIns: Object.keys(checkIns).length, programsFinished, goalsReached: goalsReached(goalDoc), frequency, today: todayKey });
     const weekAgo = addDays(todayKey, -6);
     return {
       heat: heatmap(index.weighDays, todayKey),
@@ -85,7 +88,7 @@ export function useProgress(): ProgressData {
       lifetime: lifetimeStats({ records, foodDays: foodDays.size, programsFinished, now }),
       medals,
     };
-  }, [index, weights, finished, rings.allClosed, trainGoal, records, checkIns, frequency, todayKey, now, goal]);
+  }, [index, weights, finished, goalDoc, rings.allClosed, trainGoal, records, checkIns, frequency, todayKey, now, goal]);
 
   return { ...dash, stats };
 }

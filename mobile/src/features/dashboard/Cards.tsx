@@ -89,7 +89,8 @@ function Sparkline({ entries, unit, width = 110, height = 44 }: { entries: Weigh
 }
 
 /** Last weigh-in, the change this week, a small line, and the button to weigh in. */
-export function BodyweightCard({ entries, unit, onWeigh }: { entries: WeightEntry[]; unit: WeightUnit; onWeigh: () => void }) {
+export function BodyweightCard({ entries, unit, weighedToday, onWeigh }: { entries: WeightEntry[]; unit: WeightUnit; weighedToday: boolean; onWeigh: () => void }) {
+  const { c } = useTheme();
   const now = useNow();
   const last = entries.length ? entries[entries.length - 1] : null;
   const change = weekChange(entries);
@@ -125,7 +126,17 @@ export function BodyweightCard({ entries, unit, onWeigh }: { entries: WeightEntr
           <Sparkline entries={recent} unit={unit} />
         </View>
       </Pressable>
-      <Button label="Weigh in +" variant="secondary" size="md" onPress={onWeigh} />
+      {/* The one place on the Dashboard that asks for today's weigh-in. */}
+      {weighedToday ? (
+        <Button label="Weigh in +" variant="secondary" size="md" onPress={onWeigh} />
+      ) : (
+        <View style={{ gap: space.sm }}>
+          <Text variant="caption" color={c.accentYellow}>
+            No weigh-in today. Weighing in daily keeps your pace and your targets accurate.
+          </Text>
+          <Button label="Log today’s weight" size="md" onPress={onWeigh} />
+        </View>
+      )}
     </Card>
   );
 }

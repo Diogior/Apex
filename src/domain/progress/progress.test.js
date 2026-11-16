@@ -179,6 +179,8 @@ describe('next action', () => {
     expect(go({ liveSession: true, setUp: false }).kind).toBe('resume');
     expect(go({ setUp: false }).kind).toBe('setup');
     expect(go({}, { track: { weighedIn: false, foodLogged: true, checkedIn: true } }).kind).toBe('weigh');
+    // When the Bodyweight card asks for the weigh-in, Next doesn't ask twice.
+    expect(go({ weighOnCard: true }, { track: { weighedIn: false, foodLogged: true, checkedIn: true } }).kind).toBe('train');
     expect(go().kind).toBe('train');
     expect(go({ todayDay: { title: 'Rest', rest: true }, lastCheckInTs: NOW - 8 * DAY }, { train: { rest: true } }).kind).toBe('checkin');
     expect(go({ todayDay: { title: 'Rest', rest: true } }, { train: { rest: true } }).kind).toBe('fuel');
