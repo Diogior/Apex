@@ -2,6 +2,7 @@
 import * as calorieEngine from '@apex/domain/engine.js';
 import * as nutrition from '@apex/domain/nutrition/index.js';
 import * as planEngine from '@apex/domain/plan/index.js';
+import * as physiqueEngine from '@apex/domain/physique/index.js';
 import * as prog from '@apex/domain/progress/index.js';
 import * as remindersEngine from '@apex/domain/reminders.js';
 import * as trends from '@apex/domain/trends.js';
@@ -569,3 +570,17 @@ export const suggestedTarget = planEngine.suggestedTarget as (goal: string, star
 export const projectBodyFat = planEngine.projectBodyFat as (bfPct: number, fromLb: number, toLb: number) => number;
 export const validTarget = planEngine.validTarget as (lb: number) => boolean;
 export const goalOf = planEngine.goalOf as (goal: unknown) => PlanGoal;
+
+// ── Physique check-in (step 7b) ────────────────────────────────────────────────
+
+export type PoseKey = 'front' | 'side' | 'back';
+export type PhysiqueCategory = 'beginner' | 'recreational' | 'intermediate' | 'athletic' | 'advanced' | 'competitor';
+export type PhysiqueResult = { bodyFatPct: number; category: PhysiqueCategory; strengths: string[]; lagging: string[]; goalFit: string; summary: string };
+export type PhysiqueEntry = PhysiqueResult & { id: string; ts: number; weightLb: number; leanLb: number };
+export const POSES = physiqueEngine.POSES as { key: PoseKey; label: string; tip: string }[];
+export const CATEGORY_LABEL = physiqueEngine.CATEGORY_LABEL as Record<PhysiqueCategory, string>;
+export const physiquePrompt = physiqueEngine.physiquePrompt as (a: { sex?: string; age?: number | string; heightIn?: number | string; weightLb: number; goal?: string; level?: string }) => string;
+export const parsePhysiqueJson = physiqueEngine.parsePhysiqueJson as (text: string) => PhysiqueResult | null;
+export const physiqueEntry = physiqueEngine.physiqueEntry as (result: PhysiqueResult, a: { weightLb: number; ts: number; id?: string }) => PhysiqueEntry;
+export const physiqueFromV1 = physiqueEngine.physiqueFromV1 as (list: unknown) => PhysiqueEntry[];
+export const scansNewestFirst = physiqueEngine.scansNewestFirst as (entries: PhysiqueEntry[]) => PhysiqueEntry[];

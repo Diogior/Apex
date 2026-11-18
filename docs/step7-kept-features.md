@@ -88,6 +88,15 @@ Dio, 2026-11-14: the web engine's goal logic didn't make sense on the phone (a l
 - **Engine bug fix:** in the shared `src/domain/engine.js`, `computeNutritionAdjustment` no longer adds calories to a cut that is on pace or stalled. The web app on `main` still has the bug until it gets this file.
 - **"Goals reached" medals:** 1 earns silver and 3 earn gold.
 
+## Built in 7b (what differs from the design below)
+
+- **A scan suggests a body fat; you choose to use it.** The result screen offers "Use 11% as my body fat", which saves it on the profile (the one place the plan reads). Body fat can also be typed in from the Physique card ("Enter body fat") or Profile.
+- **Scans are stored as `apex_physique_v2`** (entries + deleted, like the weigh-ins). The web app's `apex_physique_v1` scans are read in on sign-in with stable ids, so a deletion here sticks. Photos are never stored: they are shrunk to 1024 px, sent once, and dropped.
+- **The AI reply is trimmed** to body fat, a level, up to 3 strong and 3 lagging areas, one sentence on how it fits your goal, and a short assessment (`src/domain/physique/`). Lean mass is worked out from your weight, not taken from the AI.
+- **Photos:** in-app camera with a pose outline, front/back camera, and a 5 or 10 second self-timer; or choose from the library.
+- **Scanning needs an account** (the reading runs on the APEX server); signed out, the screen says so.
+- **The body-composition trend card** from the web is not built: the scan history and the Goal card's body fat cover it.
+
 ## 7b: Physique check-in
 
 - **Physique card (Dashboard):** last scan's body fat, lean mass, category, and the date. It has **New scan** and **Enter body fat**, the web's manual tab.

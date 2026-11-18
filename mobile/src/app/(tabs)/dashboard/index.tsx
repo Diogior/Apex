@@ -11,6 +11,7 @@ import { CheckInSheet, WeighSheet } from '@/features/dashboard/Sheets';
 import { HabitsCard, HeatmapCard, LifetimeCard, MedalsCard, TrendsCard } from '@/features/dashboard/Stats';
 import { useGoal } from '@/features/dashboard/useGoal';
 import { useProgress } from '@/features/dashboard/useProgress';
+import { PhysiqueCard } from '@/features/physique/PhysiqueCard';
 import { useCheckInStore } from '@/state/checkins';
 import { useSessionStore } from '@/state/session';
 import { logWeight, useWeightEntries } from '@/state/weight';
@@ -49,6 +50,7 @@ export default function Dashboard() {
         <ProgramWeekCard program={data.program} totals={data.totals} unit={unit} />
         <BodyweightCard entries={weights} unit={unit} weighedToday={data.rings.track.parts.weighedIn} onWeigh={() => setWeigh(true)} />
         {goal ? <GoalCard goal={goal} unit={unit} onChangeTarget={() => setTarget(true)} /> : null}
+        <PhysiqueCard />
         <HeatmapCard heat={stats.heat} streak={stats.weighStreak} />
         <HabitsCard foodDots={stats.foodDots} workoutDots={stats.workoutDots} foodWeek={stats.foodThisWeek} workoutWeek={stats.workoutsThisWeek} />
         <TrendsCard trends={stats.trends} unit={unit} />

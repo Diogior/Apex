@@ -13,6 +13,7 @@ import { scheduleFoodsPush, syncFoodsOnSignIn } from '@/data/foodsSync';
 import { scheduleGoalPush, syncGoalOnSignIn } from '@/data/goalSync';
 import { scheduleMealPlanPush, syncMealPlanOnSignIn } from '@/data/mealplanSync';
 import { schedulePush, syncNutritionOnSignIn } from '@/data/nutritionSync';
+import { schedulePhysiquePush, syncPhysiqueOnSignIn } from '@/data/physiqueSync';
 import { pullProfile, pushProfile, touchUserDoc } from '@/data/profileSync';
 import { scheduleProgressPush, syncProgressOnSignIn } from '@/data/progressSync';
 import { useCheckInStore } from './checkins';
@@ -20,6 +21,7 @@ import { useFoodsStore } from './foods';
 import { useGoalStore } from './goal';
 import { useMealPlanStore } from './mealplan';
 import { useNutritionStore } from './nutrition';
+import { usePhysiqueStore } from './physique';
 import { useProfileStore } from './profile';
 import { useSessionStore } from './session';
 import { useWeightStore } from './weight';
@@ -57,6 +59,7 @@ export function startAuthListener() {
     syncNutritionOnSignIn(user.uid).catch(() => {});
     syncFoodsOnSignIn(user.uid).catch(() => {});
     syncMealPlanOnSignIn(user.uid).catch(() => {});
+    syncPhysiqueOnSignIn(user.uid).catch(() => {});
   });
 }
 
@@ -97,6 +100,12 @@ useFoodsStore.subscribe((s) => {
 useMealPlanStore.subscribe((s) => {
   const { uid } = useAuthStore.getState();
   if (uid && s.dirty) scheduleMealPlanPush(uid);
+});
+
+// Push physique scans a moment after they change while signed in.
+usePhysiqueStore.subscribe((s) => {
+  const { uid } = useAuthStore.getState();
+  if (uid && s.dirty) schedulePhysiquePush(uid);
 });
 
 // Push the goal a moment after it changes while signed in.
