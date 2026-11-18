@@ -97,6 +97,15 @@ Dio, 2026-11-14: the web engine's goal logic didn't make sense on the phone (a l
 - **Scanning needs an account** (the reading runs on the APEX server); signed out, the screen says so.
 - **The body-composition trend card** from the web is not built: the scan history and the Goal card's body fat cover it.
 
+## Built in 7c (what differs from the design below)
+
+- **Where:** a full-screen chat at `/coach`, opened from More → Coach (shows "N new" for unread coach notes) and Workout menu → Train with coach.
+- **The coach knows what the app knows** (`src/domain/coach/`): your onboarding answers, your plan (targets, goal pace, target, body fat and whether it's measured), the program week, your last 3 workouts (best working set per exercise), 7 days of food, your latest check-in and physique scan. Everything is in your unit. It is told the plan is the source of truth: it coaches around it and points to Profile or the Goal card for changes, never invents its own targets. Missing data is stated, not guessed.
+- **No web goal-analysis message.** That came from the web goal engine, which the plan replaced. Plan-ready already explains the plan.
+- **Notes the coach posts on its own (no AI call):** a workout recap when you finish a session (sets, time, volume, new bests, next-time loads), and a weekly update the first time you open the chat in a new week (sessions vs plan, food average vs targets, weight pace, one focus).
+- **Failed replies say why** (signed out, timeout, server error). The web's canned fallback answers are gone. Failed notes aren't sent back to the AI.
+- **History:** kept on this phone only (`apex.coach.v1`, the last 100 messages), each question sends the last 20. Photos (up to 4) are shrunk, sent once and not kept. Clear chat is in the header.
+
 ## 7b: Physique check-in
 
 - **Physique card (Dashboard):** last scan's body fat, lean mass, category, and the date. It has **New scan** and **Enter body fat**, the web's manual tab.

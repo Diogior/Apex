@@ -7,6 +7,7 @@ import { useProgress } from '@/features/dashboard/useProgress';
 import { initials } from '@/features/more/profileDraft';
 import { Row } from '@/features/more/MoreParts';
 import { signOutUser, useAuthStore } from '@/state/auth';
+import { useUnreadCoach } from '@/state/coach';
 import { useProfileStore } from '@/state/profile';
 import { useProgramStore } from '@/state/program';
 import { useRemindersStore } from '@/state/reminders';
@@ -63,7 +64,8 @@ export default function More() {
   const reminders = useRemindersStore((s) => s.settings);
   const effortModel = useProgramStore((s) => s.effortModel);
   const setSettings = useProgramStore((s) => s.setSettings);
-  const remindersOn = [reminders.weighIn, reminders.checkIn, reminders.fuel].filter(Boolean).length;
+  const unread = useUnreadCoach();
+  const remindersOn =[reminders.weighIn, reminders.checkIn, reminders.fuel].filter(Boolean).length;
 
   const confirmSignOut = () =>
     Alert.alert('Sign out?', 'Your data stays on this phone and in your account.', [
@@ -81,6 +83,10 @@ export default function More() {
   return (
     <Screen title="More">
       <ProfileHeader />
+
+      <Card padded={false}>
+        <Row label="Coach" value={unread ? `${unread} new` : 'Ask anything'} last onPress={() => router.push('/coach')} />
+      </Card>
 
       <View>
         <SectionLabel>Account and settings</SectionLabel>

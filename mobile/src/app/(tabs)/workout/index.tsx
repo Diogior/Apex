@@ -98,7 +98,14 @@ export default function WorkoutHome() {
         </View>
       </Screen>
 
-      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} onPick={(id) => (id === 'programs' ? openPicker() : undefined)} />
+      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} onPick={(id) => {
+          if (id === 'programs') openPicker();
+          if (id === 'coach') {
+            setMenuOpen(false);
+            router.push('/coach');
+          }
+        }}
+      />
       <ProgramPickerSheet
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}

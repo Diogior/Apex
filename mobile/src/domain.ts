@@ -3,6 +3,7 @@ import * as calorieEngine from '@apex/domain/engine.js';
 import * as nutrition from '@apex/domain/nutrition/index.js';
 import * as planEngine from '@apex/domain/plan/index.js';
 import * as physiqueEngine from '@apex/domain/physique/index.js';
+import * as coachEngine from '@apex/domain/coach/index.js';
 import * as prog from '@apex/domain/progress/index.js';
 import * as remindersEngine from '@apex/domain/reminders.js';
 import * as trends from '@apex/domain/trends.js';
@@ -584,3 +585,40 @@ export const parsePhysiqueJson = physiqueEngine.parsePhysiqueJson as (text: stri
 export const physiqueEntry = physiqueEngine.physiqueEntry as (result: PhysiqueResult, a: { weightLb: number; ts: number; id?: string }) => PhysiqueEntry;
 export const physiqueFromV1 = physiqueEngine.physiqueFromV1 as (list: unknown) => PhysiqueEntry[];
 export const scansNewestFirst = physiqueEngine.scansNewestFirst as (entries: PhysiqueEntry[]) => PhysiqueEntry[];
+
+// ── Coach chat (step 7c) ───────────────────────────────────────────────────────
+
+export type ChatTurn = { role: 'user' | 'assistant'; content: string | unknown[] };
+export type CoachWorkout = { ts: number; title: string; effort?: number | null; durationSec?: number; exercises: { name?: string; sets: SetLike[] }[] };
+export type CoachFoodDay = { date: string; kcal: number; p: number };
+export type CoachContextInput = {
+  now: number;
+  unit: 'kg' | 'lbs';
+  profile: { name?: string; sex?: string; age?: number | string; heightIn?: number | string; level?: string; activity?: string; daysPerWeek?: number; sessionMinutes?: number; style?: string };
+  plan?: PlanTargets | null;
+  goal?: GoalView | null;
+  program?: { name: string; phase: string; week: number; weeks: number; today?: string } | null;
+  workouts?: CoachWorkout[];
+  foodDays?: CoachFoodDay[];
+  checkIn?: CheckInEntry | null;
+  scan?: PhysiqueEntry | null;
+};
+export type CoachSummary = { minutes: number; sets: number; volumeKg: number; prs: { name: string; weightKg: number; reps: number }[]; next: { name: string; text: string }[]; effort: number | null };
+export const COACH_CONFIG = coachEngine.COACH_CONFIG as { model: string; maxTokens: number; keep: number; sendLast: number; maxPhotos: number; workouts: number; foodDays: number };
+export const QUICK_PROMPTS = coachEngine.QUICK_PROMPTS as string[];
+export const coachContext = coachEngine.coachContext as (d: CoachContextInput) => string;
+export const coachSystem = coachEngine.coachSystem as (context: string) => string;
+export const apiMessages = coachEngine.apiMessages as (history: { role: 'user' | 'coach'; text: string }[], next: string | unknown[], sendLast?: number) => ChatTurn[];
+export const photoAsk = coachEngine.photoAsk as (count: number, goal?: string) => string;
+export const trimMessages = coachEngine.trimMessages as <T>(list: T[], keep?: number) => T[];
+export const recapText = coachEngine.recapText as (title: string, s: CoachSummary, unit?: 'kg' | 'lbs') => string;
+export const weekKey = coachEngine.weekKey as (ts: number) => string;
+export const weeklyText = coachEngine.weeklyText as (d: {
+  now: number;
+  unit: 'kg' | 'lbs';
+  planned: number;
+  workouts: { ts: number }[];
+  foodDays: CoachFoodDay[];
+  targets?: { kcal: number; p: number } | null;
+  goal?: GoalView | null;
+}) => string | null;

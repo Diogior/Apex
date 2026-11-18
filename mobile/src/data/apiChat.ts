@@ -10,7 +10,8 @@ export const apiConfigured = () => BASE.length > 0;
 export type ChatBody = {
   model: string;
   max_tokens: number;
-  messages: { role: 'user'; content: string | unknown[] }[];
+  system?: string;
+  messages: { role: 'user' | 'assistant'; content: string | unknown[] }[];
 };
 
 let failure = '';

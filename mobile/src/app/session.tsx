@@ -40,6 +40,7 @@ import { shouldSuggestSwap } from '@/domain';
 import type { Editing } from '@/features/session/SetTable';
 import { SummaryView } from '@/features/session/SummaryView';
 import { useNow } from '@/features/session/useNow';
+import { postRecap } from '@/state/coach';
 import { useProgramStore } from '@/state/program';
 import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -190,6 +191,7 @@ export default function SessionScreen() {
     if (!result) return;
     const src = s.source;
     if (src.kind === 'plan' && src.programId === programId) useProgramStore.getState().markComplete(src.week, src.day);
+    postRecap(s.title, result.summary, useSessionStore.getState().unit);
     haptics.success();
     setSheet(null);
     setDone({ title: s.title, summary: result.summary });
