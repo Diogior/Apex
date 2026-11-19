@@ -79,7 +79,7 @@ export default function WorkoutDetail() {
           <View style={{ flexDirection: 'row' }}>
             <ActionButton icon="bookmark" label={saved ? 'Saved' : 'Save'} active={saved} onPress={() => setSaved((s) => !s)} />
             <ActionButton icon="calendar" label="Schedule" onPress={() => soon('Schedule')} />
-            <ActionButton icon="history" label="History" onPress={() => soon('History')} />
+            <ActionButton icon="history" label="History" onPress={() => router.push({ pathname: '/workout/logs', params: { title: day.title } })} />
             {markKey && <ActionButton icon="check" label={isDone ? 'Done' : 'Mark off'} active={isDone} onPress={() => toggleComplete(markKey[0], markKey[1])} />}
           </View>
 

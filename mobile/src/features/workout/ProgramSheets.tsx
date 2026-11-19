@@ -12,7 +12,7 @@ import { LEVEL_MARKS, levelColor } from './HomeParts';
 const MENU: { id: string; label: string; icon: IconName; ready?: boolean }[] = [
   { id: 'programs', label: 'All programs', icon: 'mountain', ready: true },
   { id: 'coach', label: 'Train with coach', icon: 'person', ready: true },
-  { id: 'logs', label: 'Workout logs', icon: 'history' },
+  { id: 'logs', label: 'Workout logs', icon: 'history', ready: true },
   { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'reorder', label: 'Reorder days', icon: 'menu' },
   { id: 'restart_phase', label: 'Restart phase', icon: 'back' },

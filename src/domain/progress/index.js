@@ -5,5 +5,6 @@ export * from './medalConfig.js';
 export * from './medals.js';
 export * from './rings.js';
 export * from './trends.js';
+export * from './volume.js';
 export * from './weight.js';
 export * from './workouts.js';

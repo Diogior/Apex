@@ -70,7 +70,7 @@ export default function WorkoutHome() {
         )}
 
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Tile icon="library" title="Exercise library" caption={`Explore ${EXERCISE_COUNT} exercises`} onPress={() => soon('Exercise library')} />
+          <Tile icon="library" title="Exercise library" caption={`Explore ${EXERCISE_COUNT} exercises`} onPress={() => router.push('/workout/library')} />
           <Tile icon="builder" title="Workout builder" caption="Custom workouts" onPress={() => soon('Workout builder')} />
         </View>
 
@@ -103,6 +103,10 @@ export default function WorkoutHome() {
           if (id === 'coach') {
             setMenuOpen(false);
             router.push('/coach');
+          }
+          if (id === 'logs') {
+            setMenuOpen(false);
+            router.push('/workout/logs');
           }
         }}
       />

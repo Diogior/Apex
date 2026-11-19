@@ -11,6 +11,8 @@ import { CheckInSheet, WeighSheet } from '@/features/dashboard/Sheets';
 import { HabitsCard, HeatmapCard, LifetimeCard, MedalsCard, TrendsCard } from '@/features/dashboard/Stats';
 import { useGoal } from '@/features/dashboard/useGoal';
 import { useProgress } from '@/features/dashboard/useProgress';
+import { useVolume } from '@/features/dashboard/useVolume';
+import { VolumeCard } from '@/features/dashboard/VolumeCard';
 import { PhysiqueCard } from '@/features/physique/PhysiqueCard';
 import { ReportCard } from '@/features/report/ReportCard';
 import { useCheckInStore } from '@/state/checkins';
@@ -24,6 +26,7 @@ const prettyToday = () => new Date().toLocaleDateString('en-US', { weekday: 'lon
 export default function Dashboard() {
   const data = useProgress();
   const { stats } = data;
+  const volume = useVolume(data.records);
   const goal = useGoal();
   const weights = useWeightEntries();
   const unit = useSessionStore((s) => s.unit);
@@ -49,6 +52,7 @@ export default function Dashboard() {
         </Card>
         <NextCard next={data.next} onAction={act} />
         <ProgramWeekCard program={data.program} totals={data.totals} unit={unit} />
+        <VolumeCard rows={volume} />
         <BodyweightCard entries={weights} unit={unit} weighedToday={data.rings.track.parts.weighedIn} onWeigh={() => setWeigh(true)} />
         {goal ? <GoalCard goal={goal} unit={unit} onChangeTarget={() => setTarget(true)} /> : null}
         <ReportCard />

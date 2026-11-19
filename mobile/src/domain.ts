@@ -196,6 +196,8 @@ export const EXERCISE_LIST = engine.EXERCISE_LIST as CatalogExercise[];
 export const MUSCLE_LABELS = engine.MUSCLE_LABELS as Record<Muscle, string>;
 export const EQUIPMENT_LABELS = engine.EQUIPMENT_LABELS as Record<string, string>;
 export const MUSCLES = engine.MUSCLES as Exclude<Muscle, 'mobility'>[];
+export const EQUIPMENT_PRESETS = engine.EQUIPMENT_PRESETS as Record<string, string[]>;
+export const isAvailable = engine.isAvailable as (exercise: CatalogExercise, available: string[]) => boolean;
 
 // ── Training logic (warm-ups, progression, feedback) ─────────────────────────
 type HistSet = { reps: number; load: number; type?: string; kind?: string; techniqueStandard?: boolean };
@@ -698,3 +700,11 @@ export const liftProgress = reboundEngine.liftProgress as (baselines: LiftBaseli
 export const reboundGuide = reboundEngine.reboundGuide as (a: { mode: ReboundMode; protocol: ReboundProtocol; sex?: string; volume?: OffseasonVolume | null; lifts?: LiftBaseline[]; unit?: 'kg' | 'lbs' }) => ReboundGuide;
 export const guideWeekAt = reboundEngine.guideWeekAt as (weekIndex: number) => { index: number; over: boolean };
 export const trackWeight = reboundEngine.trackWeight as (guide: ReboundGuide, now: { weekIndex: number; elapsedMs: number; avgLb: number }) => WeightTrack | null;
+
+// ── Weekly volume per muscle (step 7e) ──────────────────────────────────────────
+
+export type VolumeStatus = 'none' | 'under' | 'over' | 'ok';
+export type MuscleVolumeRow = { muscle: string; label: string; sets: number; target: number; lo: number; hi: number; status: VolumeStatus };
+export const volumeRange = prog.volumeRange as (muscle: string, phase: TrainingPhase) => [number, number];
+export const loggedVolume = prog.loggedVolume as (records: RecordLike[], now: number, windowDays?: number) => Record<string, number>;
+export const weeklyVolumeStatus = prog.weeklyVolumeStatus as (a: { logged: Record<string, number>; targets: Record<string, number>; phase: TrainingPhase }) => MuscleVolumeRow[];
