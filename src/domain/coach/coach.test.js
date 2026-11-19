@@ -11,7 +11,7 @@ const date = (ts) => {
 
 const profile = { name: 'Dio', sex: 'male', age: 25, heightIn: 70, level: 'advanced', activity: 'very_active', daysPerWeek: 5, sessionMinutes: 75 };
 const plan = { goal: 'bulk', average: 3229, train: { kcal: 3343, p: 196, c: 420, f: 72 }, rest: { kcal: 2943, p: 196, c: 320, f: 72 }, cycling: true, adjustment: 0, bodyFat: { pct: 10, estimated: false, leanLb: 157.5 } };
-const goal = { goal: 'bulk', hold: false, start: { ts: NOW - 14 * DAY, weight: 175 }, current: 175.6, target: 181.4, custom: false, pace: 0.4, trend: { rate: 0.3, count: 6, spanDays: 14 }, status: 'on_track', eta: NOW + 100 * DAY, targetBodyFat: 11.4, reached: false };
+const goal = { goal: 'bulk', hold: false, start: { ts: NOW - 14 * DAY, weight: 175 }, current: 175.6, target: 181.4, custom: false, pace: 0.4, trend: { rate: 0.3, count: 6, spanDays: 14 }, status: 'on_track', eta: 15, targetBodyFat: 11.4, reached: false };
 const workout = {
   ts: NOW - DAY,
   title: 'Push A',
@@ -30,7 +30,7 @@ describe('coach context', () => {
     expect(ctx).toContain('Athlete: Dio, male, 25 years old, 5\'10" (178 cm), advanced lifter.');
     expect(ctx).toContain('very active, trains 5 days a week, 75-minute sessions');
     expect(ctx).toContain('Goal: lean bulk');
-    expect(ctx).toContain('Target 181.4 lb (suggested by the app), about 11.4% body fat there.');
+    expect(ctx).toContain('Target 181.4 lb (suggested by the app), about 11.4% body fat there. About 15 weeks to go at the planned pace.');
     expect(ctx).toContain('planned +0.40 lb/week; actual trend +0.30 lb/week over 14 days (6 weigh-ins); on track.');
     expect(ctx).toContain('Body fat: 10% (entered by the athlete)');
     expect(ctx).toContain('training day 3343 kcal, 196 g protein, 420 g carbs, 72 g fat; rest day 2943 kcal');
@@ -51,6 +51,16 @@ describe('coach context', () => {
     expect(bare).toContain('estimated from height, weight and age, not measured');
     expect(bare).toContain('lean mass 68 kg');
     expect(bare).not.toContain('Athlete:');
+  });
+
+  it('says when a rebound protocol is setting the targets, and shares the report only when given one', () => {
+    const base = { now: NOW, unit: 'lbs', profile, plan, goal };
+    expect(coachContext(base)).not.toContain('rebound');
+    expect(coachContext(base)).not.toContain('weekly report');
+    const withBoth = coachContext({ ...base, rebound: { week: 3, mode: 'reverse', phase: 'Reverse diet ramp', ceilingLb: 185, stageLb: 168 }, report: { ts: NOW - DAY, text: 'CURRENT STATE\nSteady.' } });
+    expect(withBoth).toContain('Post-show rebound protocol running: week 3, Reverse diet ramp phase (reverse diet). Stage weight 168 lb, ceiling 185 lb.');
+    expect(withBoth).toContain('The weekly report you wrote for them on Mon, Nov 16');
+    expect(withBoth).toContain('CURRENT STATE\nSteady.');
   });
 
   it('puts the context into a prompt that keeps the coach on the app’s plan', () => {

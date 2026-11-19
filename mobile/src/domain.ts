@@ -4,6 +4,7 @@ import * as nutrition from '@apex/domain/nutrition/index.js';
 import * as planEngine from '@apex/domain/plan/index.js';
 import * as physiqueEngine from '@apex/domain/physique/index.js';
 import * as coachEngine from '@apex/domain/coach/index.js';
+import * as reboundEngine from '@apex/domain/rebound/index.js';
 import * as prog from '@apex/domain/progress/index.js';
 import * as remindersEngine from '@apex/domain/reminders.js';
 import * as trends from '@apex/domain/trends.js';
@@ -602,6 +603,8 @@ export type CoachContextInput = {
   foodDays?: CoachFoodDay[];
   checkIn?: CheckInEntry | null;
   scan?: PhysiqueEntry | null;
+  rebound?: { week: number; mode: string; phase: string; ceilingLb: number; stageLb: number } | null;
+  report?: { ts: number; text: string } | null;
 };
 export type CoachSummary = { minutes: number; sets: number; volumeKg: number; prs: { name: string; weightKg: number; reps: number }[]; next: { name: string; text: string }[]; effort: number | null };
 export const COACH_CONFIG = coachEngine.COACH_CONFIG as { model: string; maxTokens: number; keep: number; sendLast: number; maxPhotos: number; workouts: number; foodDays: number };
@@ -622,3 +625,76 @@ export const weeklyText = coachEngine.weeklyText as (d: {
   targets?: { kcal: number; p: number } | null;
   goal?: GoalView | null;
 }) => string | null;
+
+// ── Weekly report (step 7d) ────────────────────────────────────────────────────
+
+export type ReportSection = { title: string; body: string };
+export type WeeklyReport = { ts: number; text: string; weekKey: string };
+export const REPORT_CONFIG = coachEngine.REPORT_CONFIG as { model: string; maxTokens: number; minDays: number; chatDays: number };
+export const REPORT_ASK = coachEngine.REPORT_ASK as string;
+export const reportSystem = coachEngine.reportSystem as (context: string) => string;
+export const parseReport = coachEngine.parseReport as (text: string | null | undefined) => ReportSection[];
+export const reportAgeDays = coachEngine.reportAgeDays as (report: { ts: number } | null, now: number) => number | null;
+export const reportIsFresh = coachEngine.reportIsFresh as (report: { ts: number } | null, now: number) => boolean;
+export const reportForChat = coachEngine.reportForChat as (report: WeeklyReport | null, now: number) => { ts: number; text: string } | null;
+
+// ── Rebound calculator (step 7d) ───────────────────────────────────────────────
+
+export type ReboundMode = 'reverse' | 'maintenance';
+export type ReboundInputs = { stageLb: number; stageKcal: number; prepWeeks: number; mode: ReboundMode };
+/** The stored rebound (apex_rebound_v4). `startTs` is null until the protocol is started. */
+export type ReboundDoc = { v: 4; inputs: ReboundInputs; startTs: number | null; updatedAt: number };
+export type ReboundColor = 'purple' | 'green' | 'accent' | 'blue';
+export type ReboundPhase = { key: string; icon: string; label: string; name: string; color: ReboundColor; cals: number; p: number; c: number; f: number; desc: string };
+export type ReboundProtocol = {
+  stageWeight: number;
+  stageCalories: number;
+  ceiling: number;
+  target: number;
+  baselineCals: number;
+  mainCals: number;
+  surplusCals: number;
+  phases: ReboundPhase[];
+  vitals: { abbr: string; name: string; wks: number; pct: number }[];
+  wks: number;
+  mode: ReboundMode;
+};
+export type ReboundStatus = { protocol: ReboundProtocol; week: number; weekIndex: number; phaseIndex: number; phase: ReboundPhase; targets: Macros };
+export const REBOUND_CONFIG = reboundEngine.REBOUND_CONFIG as { stageLb: { min: number; max: number }; stageKcal: { min: number; max: number }; prepWeeks: { min: number; max: number; default: number } };
+export const REBOUND_MODES = reboundEngine.REBOUND_MODES as Record<ReboundMode, { label: string; color: ReboundColor; tagline: string; day1: string; day1Note: string; best: string[]; tradeoff: string }>;
+export const validReboundInputs = reboundEngine.validInputs as (i: Partial<ReboundInputs> | null | undefined) => boolean;
+export const buildRebound = reboundEngine.buildRebound as (inputs: ReboundInputs, sex?: string) => ReboundProtocol;
+export const reboundDoc = reboundEngine.reboundDoc as (inputs: ReboundInputs, startTs: number | null, now: number) => ReboundDoc;
+export const endRebound = reboundEngine.endRebound as (doc: ReboundDoc, now: number) => ReboundDoc;
+export const reboundStatus = reboundEngine.reboundStatus as (doc: ReboundDoc | null, sex: string | undefined, now: number) => ReboundStatus | null;
+export const mergeReboundDoc = reboundEngine.mergeReboundDoc as (local: ReboundDoc | null, remote: ReboundDoc | null) => ReboundDoc | null;
+export const reboundFromWeb = reboundEngine.reboundFromWeb as (raw: unknown) => ReboundDoc | null;
+export const reboundRules = reboundEngine.reboundRules as (mode: ReboundMode, protocol: ReboundProtocol | null) => { lead: string; text: string }[];
+
+// ── Rebound guide: training and body, week by week (step 7d) ───────────────────
+
+export type GuideLift = { exerciseId: string; name: string; equipment: string; sets: number; reps: number; load: number; unit: 'kg' | 'lbs'; e1rmKg: number };
+export type GuideWeek = {
+  week: number;
+  phaseIndex: number;
+  phase: ReboundPhase;
+  volume: { fraction: number; total: number; sessions: number; perSession: number; muscles: { muscle: string; label: string; sets: number }[] };
+  rir: number;
+  strength: { pct: number; lifts: GuideLift[] };
+  body: { startLb: number; endLb: number; lo: number; hi: number; fatLo: number; fatHi: number; ceilingLb: number };
+  notes: { training: string; strength: string; body: string };
+  checkIn: boolean;
+};
+export type ReboundGuide = { mode: ReboundMode; weeks: GuideWeek[]; hasVolume: boolean; hasLifts: boolean };
+export type OffseasonVolume = { byMuscle: Record<string, number>; total: number; sessions: number };
+export type LiftBaseline = { exerciseId: string; name: string; equipment: string; e1rmKg: number; sessions: number };
+export type WeightTrack = { state: 'ahead' | 'on' | 'behind'; expectedLb: number; lo: number; hi: number; diffLb: number; text: string };
+type GuideRecord = { ts: number; exercises: { exerciseId: string; sets: { type?: string; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean }[] }[] };
+export const GUIDE_WEEKS = (reboundEngine.GUIDE_CONFIG as { weeks: number }).weeks;
+export const offseasonVolume = reboundEngine.offseasonVolume as (options: GenerateOptions) => OffseasonVolume | null;
+export const liftBaselines = reboundEngine.liftBaselines as (records: GuideRecord[], before: number) => LiftBaseline[];
+export const liftsSince = reboundEngine.liftsSince as (records: GuideRecord[], ids: string[], since: number) => Record<string, number>;
+export const liftProgress = reboundEngine.liftProgress as (baselines: LiftBaseline[], since: Record<string, number>) => { exerciseId: string; pct: number | null }[];
+export const reboundGuide = reboundEngine.reboundGuide as (a: { mode: ReboundMode; protocol: ReboundProtocol; sex?: string; volume?: OffseasonVolume | null; lifts?: LiftBaseline[]; unit?: 'kg' | 'lbs' }) => ReboundGuide;
+export const guideWeekAt = reboundEngine.guideWeekAt as (weekIndex: number) => { index: number; over: boolean };
+export const trackWeight = reboundEngine.trackWeight as (guide: ReboundGuide, now: { weekIndex: number; elapsedMs: number; avgLb: number }) => WeightTrack | null;

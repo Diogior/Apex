@@ -97,11 +97,18 @@ function topSet(sets) {
  *   foodDays?: { date: string, kcal: number, p: number }[],
  *   checkIn?: { ts: number, sleep: number, stress: number, energy: number } | null,
  *   scan?: { ts: number, bodyFatPct: number, category: string, strengths: string[], lagging: string[] } | null,
+ *   rebound?: { week: number, mode: string, phase: string, ceilingLb: number, stageLb: number } | null,
+ *   report?: { ts: number, text: string } | null,
  * }} d
  */
 export function coachContext(d) {
-  const { now, unit = 'lbs', profile = {}, plan, goal, program, workouts = [], foodDays = [], checkIn, scan } = d;
+  const { now, unit = 'lbs', profile = {}, plan, goal, program, workouts = [], foodDays = [], checkIn, scan, rebound, report } = d;
   const lines = [`Today: ${dayLabel(now)}. The athlete uses ${unit === 'kg' ? 'kilograms' : 'pounds'}; answer in the same unit.`];
+  if (rebound) {
+    lines.push(
+      `Post-show rebound protocol running: week ${rebound.week}, ${rebound.phase} phase (${rebound.mode === 'maintenance' ? 'straight to maintenance' : 'reverse diet'}). Stage weight ${bodyWeight(rebound.stageLb, unit)}, ceiling ${bodyWeight(rebound.ceilingLb, unit)}. The daily targets below come from this protocol, not from the usual goal pace. The aim is to stay under the ceiling while calories climb.`,
+    );
+  }
 
   const who = [profile.name, profile.sex, profile.age ? `${profile.age} years old` : null, heightWords(profile.heightIn), profile.level ? `${profile.level} lifter` : null].filter(Boolean);
   if (who.length) lines.push(`Athlete: ${who.join(', ')}.`);
@@ -112,7 +119,7 @@ export function coachContext(d) {
     const g = [`Goal: ${GOAL_WORDS[goal.goal] ?? goal.goal}, started ${dayLabel(goal.start.ts)} at ${bodyWeight(goal.start.weight, unit)}. Now ${bodyWeight(goal.current, unit)}.`];
     if (!goal.hold) {
       g.push(`Target ${bodyWeight(goal.target, unit)} (${goal.custom ? 'set by the athlete' : 'suggested by the app'}), about ${goal.targetBodyFat}% body fat there.`);
-      if (goal.eta) g.push(`Expected around ${dayLabel(goal.eta)}.`);
+      if (goal.eta) g.push(`About ${goal.eta} week${goal.eta === 1 ? '' : 's'} to go at the planned pace.`);
       if (goal.reached) g.push('The target has been reached.');
     }
     lines.push(g.join(' '));
@@ -157,6 +164,7 @@ export function coachContext(d) {
     const parts = [`${scan.bodyFatPct}% body fat`, scan.category, scan.strengths.length ? `strong: ${scan.strengths.join(', ')}` : null, scan.lagging.length ? `lagging: ${scan.lagging.join(', ')}` : null].filter(Boolean);
     lines.push(`Latest physique scan (${dayLabel(scan.ts)}): ${parts.join('; ')}.`);
   }
+  if (report?.text) lines.push(`The weekly report you wrote for them on ${dayLabel(report.ts)}, in case they want to talk it through:\n${report.text}`);
   return lines.join('\n');
 }
 

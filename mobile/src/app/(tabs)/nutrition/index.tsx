@@ -25,6 +25,7 @@ import {
 import { ensureMonth } from '@/data/nutritionSync';
 import { mealForHour } from '@/features/nutrition/AiLogTab';
 import { MacroBar } from '@/features/nutrition/MacroViews';
+import { ReboundBadge } from '@/features/rebound/ReboundBadge';
 import { PlanLine } from '@/features/nutrition/planner/PlanLine';
 import { PlannedMealSheet } from '@/features/nutrition/planner/PlannedMealSheet';
 import { SwapSheet, type SwapTarget } from '@/features/nutrition/planner/SwapSheet';
@@ -221,6 +222,7 @@ export default function Nutrition() {
 
         <View style={{ gap: space.sm }}>
           <MacroBar view={prefs.view} progress={day.progress} />
+          <ReboundBadge />
           {plan.built ? <PlanLine built={plan.built} pending={plan.pending} dateLabel={prettyDate(date)} onOpenPlanner={() => router.push('/food/plan')} onLogAll={eatAllPlanned} /> : null}
           {day.cycling ? (
             <Pressable

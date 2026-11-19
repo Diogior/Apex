@@ -11,6 +11,7 @@ import { ACTIVITIES, GOALS, LEVELS } from '@/features/onboarding/options';
 import { AGE_RANGE, HEIGHT_RANGE, draftChanged, draftFromProfile, draftPatch, draftValid, heightLabel, type ProfileDraft } from '@/features/more/profileDraft';
 import { BodyFatField } from '@/features/plan/BodyFatField';
 import { usePlanTargets } from '@/features/plan/usePlan';
+import { useRebound } from '@/features/rebound/useRebound';
 import { startGoal } from '@/state/goal';
 import { useProfileStore } from '@/state/profile';
 import { useSessionStore } from '@/state/session';
@@ -28,6 +29,7 @@ export default function Profile() {
   const entries = useWeightEntries();
   const targets = useTargets();
   const plan = usePlanTargets();
+  const rebound = useRebound();
   const now = useNow();
   const saved = useMemo(() => draftFromProfile(web), [web]);
   const [draft, setDraft] = useState<ProfileDraft>(saved);
@@ -149,6 +151,7 @@ export default function Profile() {
             {goal.kcal.toLocaleString('en-US')} kcal · {goal.p} g protein
           </Text>
           <Text variant="caption" tone="muted">
+            {rebound ? 'Set by your rebound protocol while it runs. ' : ''}
             {plan && plan.adjustment !== 0 ? `Includes ${plan.adjustment > 0 ? '+' : '−'}${Math.abs(plan.adjustment)} kcal this week for your pace. ` : ''}A training day, from your saved profile. They update when you save.
           </Text>
         </Card>

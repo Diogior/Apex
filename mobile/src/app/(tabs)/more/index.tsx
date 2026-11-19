@@ -6,6 +6,7 @@ import { Bar } from '@/features/dashboard/Stats';
 import { useProgress } from '@/features/dashboard/useProgress';
 import { initials } from '@/features/more/profileDraft';
 import { Row } from '@/features/more/MoreParts';
+import { useRebound } from '@/features/rebound/useRebound';
 import { signOutUser, useAuthStore } from '@/state/auth';
 import { useUnreadCoach } from '@/state/coach';
 import { useProfileStore } from '@/state/profile';
@@ -65,6 +66,9 @@ export default function More() {
   const effortModel = useProgramStore((s) => s.effortModel);
   const setSettings = useProgramStore((s) => s.setSettings);
   const unread = useUnreadCoach();
+  const rebound = useRebound();
+  // Show Prep users have the Rebound calculator right under Coach; everyone else finds it under Tools.
+  const contest = useProfileStore((s) => s.web?.goal) === 'contest';
   const remindersOn =[reminders.weighIn, reminders.checkIn, reminders.fuel].filter(Boolean).length;
 
   const confirmSignOut = () =>
@@ -85,7 +89,8 @@ export default function More() {
       <ProfileHeader />
 
       <Card padded={false}>
-        <Row label="Coach" value={unread ? `${unread} new` : 'Ask anything'} last onPress={() => router.push('/coach')} />
+        <Row label="Coach" value={unread ? `${unread} new` : 'Ask anything'} last={!contest} onPress={() => router.push('/coach')} />
+        {contest ? <Row label="Rebound" value={rebound ? `Week ${rebound.week}` : 'After your show'} last onPress={() => router.push('/more/rebound')} /> : null}
       </Card>
 
       <View>
@@ -136,6 +141,15 @@ export default function More() {
           </Text>
         </Card>
       </View>
+
+      {!contest ? (
+        <View>
+          <SectionLabel>Tools</SectionLabel>
+          <Card padded={false}>
+            <Row label="Rebound" value={rebound ? `Week ${rebound.week}` : 'After a show'} last onPress={() => router.push('/more/rebound')} />
+          </Card>
+        </View>
+      ) : null}
 
       <View>
         <SectionLabel>Shop</SectionLabel>

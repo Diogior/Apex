@@ -3,6 +3,8 @@ import { Pressable, View } from 'react-native';
 
 import { toDisplay, PLAN_CONFIG, type GoalView, type PaceStatus, type WeightUnit } from '@/domain';
 import { GOALS } from '@/features/onboarding/options';
+import { ReboundBadge } from '@/features/rebound/ReboundBadge';
+import { useRebound } from '@/features/rebound/useRebound';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Text } from '@/ui';
@@ -51,6 +53,7 @@ function nudgeText(v: GoalView): string {
  */
 export function GoalCard({ goal, unit, onChangeTarget }: { goal: GoalData; unit: WeightUnit; onChangeTarget: () => void }) {
   const { c } = useTheme();
+  const rebound = useRebound();
   const v = goal.view;
   const lbl = unitLabel(unit);
   const w = (lb: number) => `${toDisplay(lb, unit)} ${lbl}`;
@@ -59,6 +62,7 @@ export function GoalCard({ goal, unit, onChangeTarget }: { goal: GoalData; unit:
 
   return (
     <Card style={{ gap: space.md, borderWidth: v.showReached ? 1.5 : 0, borderColor: c.accentGreen }}>
+      <ReboundBadge />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text variant="label" tone="secondary">
           Goal · {goalName(v.goal)}
@@ -154,12 +158,25 @@ export function GoalCard({ goal, unit, onChangeTarget }: { goal: GoalData; unit:
         <Text variant="label" tone="secondary">
           This week
         </Text>
-        <Text variant="bodyStrong" accessibilityLabel={v.nudge === 0 ? 'Calories as planned' : `Calories ${v.nudge > 0 ? 'up' : 'down'} ${Math.abs(v.nudge)} a day`}>
-          {v.nudge === 0 ? 'Calories as planned' : `${v.nudge > 0 ? '+' : '−'}${Math.abs(v.nudge)} kcal a day`}
-        </Text>
-        <Text variant="caption" tone="secondary">
-          {nudgeText(v)}
-        </Text>
+        {rebound ? (
+          <>
+            <Text variant="bodyStrong" accessibilityLabel={`Calories follow your rebound protocol: ${rebound.targets.kcal} a day`}>
+              {rebound.targets.kcal.toLocaleString('en-US')} kcal a day, from your rebound
+            </Text>
+            <Text variant="caption" tone="secondary">
+              Your calories follow the rebound protocol while it runs, so your pace doesn’t move them.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text variant="bodyStrong" accessibilityLabel={v.nudge === 0 ? 'Calories as planned' : `Calories ${v.nudge > 0 ? 'up' : 'down'} ${Math.abs(v.nudge)} a day`}>
+              {v.nudge === 0 ? 'Calories as planned' : `${v.nudge > 0 ? '+' : '−'}${Math.abs(v.nudge)} kcal a day`}
+            </Text>
+            <Text variant="caption" tone="secondary">
+              {nudgeText(v)}
+            </Text>
+          </>
+        )}
       </View>
 
       {v.showReached ? (

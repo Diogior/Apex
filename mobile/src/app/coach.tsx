@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,8 @@ export default function Coach() {
   const name = useProfileStore((s) => s.web?.name);
   const goal = useProfileStore((s) => s.web?.goal);
   const system = useCoachSystem();
-  const [input, setInput] = useState('');
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  const [input, setInput] = useState(ask === 'report' ? 'Can we go through my weekly report?' : '');
   const [photos, setPhotos] = useState<string[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);

@@ -16,6 +16,7 @@ import { schedulePush, syncNutritionOnSignIn } from '@/data/nutritionSync';
 import { schedulePhysiquePush, syncPhysiqueOnSignIn } from '@/data/physiqueSync';
 import { pullProfile, pushProfile, touchUserDoc } from '@/data/profileSync';
 import { scheduleProgressPush, syncProgressOnSignIn } from '@/data/progressSync';
+import { scheduleReboundPush, syncReboundOnSignIn } from '@/data/reboundSync';
 import { useCheckInStore } from './checkins';
 import { useFoodsStore } from './foods';
 import { useGoalStore } from './goal';
@@ -23,6 +24,7 @@ import { useMealPlanStore } from './mealplan';
 import { useNutritionStore } from './nutrition';
 import { usePhysiqueStore } from './physique';
 import { useProfileStore } from './profile';
+import { useReboundStore } from './rebound';
 import { useSessionStore } from './session';
 import { useWeightStore } from './weight';
 
@@ -60,6 +62,7 @@ export function startAuthListener() {
     syncFoodsOnSignIn(user.uid).catch(() => {});
     syncMealPlanOnSignIn(user.uid).catch(() => {});
     syncPhysiqueOnSignIn(user.uid).catch(() => {});
+    syncReboundOnSignIn(user.uid).catch(() => {});
   });
 }
 
@@ -106,6 +109,12 @@ useMealPlanStore.subscribe((s) => {
 usePhysiqueStore.subscribe((s) => {
   const { uid } = useAuthStore.getState();
   if (uid && s.dirty) schedulePhysiquePush(uid);
+});
+
+// Push the rebound protocol a moment after it changes while signed in.
+useReboundStore.subscribe((s) => {
+  const { uid } = useAuthStore.getState();
+  if (uid && s.dirty) scheduleReboundPush(uid);
 });
 
 // Push the goal a moment after it changes while signed in.

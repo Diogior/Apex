@@ -106,6 +106,27 @@ Dio, 2026-11-14: the web engine's goal logic didn't make sense on the phone (a l
 - **Failed replies say why** (signed out, timeout, server error). The web's canned fallback answers are gone. Failed notes aren't sent back to the AI.
 - **History:** kept on this phone only (`apex.coach.v1`, the last 100 messages), each question sends the last 20. Photos (up to 4) are shrunk, sent once and not kept. Clear chat is in the header.
 
+## Built in 7d (what differs from the design below)
+
+**Weekly report** (`src/domain/coach/report.js`, `state/report.ts`, route `dashboard/report`):
+- **Built from your plan and logs, not the web engine.** It reuses the coach's context (onboarding answers, plan, goal pace, workouts, food, check-in, scan), so the numbers match every other screen. The web's report read the web goal config; that is gone.
+- **Sonnet, four sections:** Current state, Progress assessment, Critical factor, This week's priority. About 350 words, plain text. The prompt says to report against the app's plan, say plainly when data is missing, and give one priority.
+- **Dashboard card "Your week in review":** **Generate** (writes straight away), **Read again** while the report is under 7 days old. After 7 days it offers **Write this week's report** and **Read the last one**.
+- **Inside the first 7 days** the screen asks first, because each report is a paid call.
+- **Kept on this phone only** (`apex.report.v1`): one report, replaced by the next. A failed call keeps the old report and says why.
+- **Ask the coach about it:** opens the chat with "Can we go through my weekly report?" filled in. The coach can see the report while it is under 14 days old.
+
+**Rebound calculator** (`src/domain/rebound/`, `state/rebound.ts`, route `more/rebound`):
+- **Where:** More → Tools → Rebound. Show Prep users get the row right under Coach instead.
+- **Maths:** `calcProtocol` unchanged (ceiling = stage weight +10%, +8% for women; target = +7.2%; maintenance = target × 16.5 kcal/lb, women 14.5; reverse diet starts at prep calories +175). Weights are kept in pounds and shown in your unit.
+- **Live preview:** the plan shows as soon as the inputs are valid. Stage weight fills from your latest weigh-in.
+- **Start this protocol** (with a confirm) makes it set your calories and macros through the one plan hook, `usePlanTargets`. So Nutrition, the macro bar, the meal planner, Profile, the Goal card and the coach all follow it. The phase moves on by weeks since the start (reverse: weeks 1–2, 3–6, 7–12, 13+; maintenance: 1, 2–4, 5–12, 13+). Training and rest days are the same while it runs, and the weekly pace nudge is off.
+- **While it runs:** a "Rebound: week N" badge on Nutrition and the Goal card, a note on Profile, and **End rebound** on the screen. Ending keeps your inputs.
+- **Stored** as `apex_rebound_v4` = inputs + start date only; the plan is recalculated each time. The web's `apex_rebound_v3` is read once, for its inputs, as a draft that never counts as running (it has no start date).
+- **Weekly update** (7c) skips the goal-pace line while a rebound runs, since gaining is the point.
+
+**Fixed from 7c:** the coach was told "Expected around <date>" using the goal's ETA, which is a number of weeks. It now says "About N weeks to go at the planned pace."
+
 ## 7b: Physique check-in
 
 - **Physique card (Dashboard):** last scan's body fat, lean mass, category, and the date. It has **New scan** and **Enter body fat**, the web's manual tab.
@@ -154,6 +175,17 @@ Dio, 2026-11-14: the web engine's goal logic didn't make sense on the phone (a l
 - **Start this protocol:** saves it and makes it **drive your targets**. Unlike the web, which is always stuck on phase 1, the phase moves on by weeks since the start (decision 7).
 - **While it runs:** Nutrition and the Goal card show "Rebound: week N", and there's an **End rebound** button.
 - **Show Prep users** see Tools → Rebound near the top of More.
+
+**Rebound guide (week by week, added to the same screen; `src/domain/rebound/guide.js`):**
+- **What it shows:** for each of the first 12 weeks, the sets, the effort, target weights, the strength you should be at, the weight band and body fat, plus a note for each. A 12-row table picks the week; the card below it shows the detail.
+- **Sets:** your own program's offseason volume (the program built as a bulking block; a show-prep program is swapped for The Ascent). The reverse diet starts at 60% of it and builds to 100% by week 11, following the rule "cut volume but keep the intensity". Straight to maintenance starts at 80%. Shared out by muscle.
+- **Weights:** only from your own logged lifts, never invented. Your best estimated one-rep max on your most-done compound lifts (up to 4) in the 8 weeks before you start. Each week's weight = that max × the week's strength share, at the week's reps left in the tank, rounded to the smallest plate jump. No logs means no weights, and the screen says so. Phone records only, like the logger.
+- **Strength:** the share of your starting best you should be at (reverse diet: 100% to 110% by week 12; straight to maintenance: up to 112%). While running, each lift shows where you are so far.
+- **Body:** expected weight by the end of each week, with a band (1.5 lb or 1% of stage weight, whichever is more), under the ceiling. Reverse diet reaches the target weight at week 12; straight to maintenance at week 4, then about 0.4 lb a week. Body fat is an estimate (stage 6% for men, 12% for women, plus 25% to 35% of the weight gained as fat).
+- **How you're doing:** while running, your 7-day average is compared with the guide for today: on track, ahead (hold or trim carbs) or behind (add about 100 kcal). It only advises. It does not change your targets.
+- **Physique check-ins:** weeks 4, 8 and 12 link to the check-in.
+- **It is a guide, not a rewrite of your program.** The Workout tab still shows your program's own sets. Where they are higher than this week's number, do fewer.
+- **Every number is in `GUIDE_CONFIG`**, tagged `COACH DECISION`. Nothing here comes from the web engine.
 
 ## 7e: Workout logs, exercise library, weekly volume
 
