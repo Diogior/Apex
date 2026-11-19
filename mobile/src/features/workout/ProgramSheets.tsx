@@ -13,9 +13,10 @@ const MENU: { id: string; label: string; icon: IconName; ready?: boolean }[] = [
   { id: 'programs', label: 'All programs', icon: 'mountain', ready: true },
   { id: 'coach', label: 'Train with coach', icon: 'person', ready: true },
   { id: 'logs', label: 'Workout logs', icon: 'history', ready: true },
-  { id: 'calendar', label: 'Calendar', icon: 'calendar' },
-  { id: 'reorder', label: 'Reorder days', icon: 'menu' },
-  { id: 'restart_phase', label: 'Restart phase', icon: 'back' },
+  { id: 'calendar', label: 'Calendar', icon: 'calendar', ready: true },
+  { id: 'reorder', label: 'Reorder days', icon: 'menu', ready: true },
+  { id: 'restart_phase', label: 'Restart phase', icon: 'back', ready: true },
+  { id: 'restart_program', label: 'Restart program', icon: 'back', ready: true },
 ];
 
 export function MenuSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (id: string) => void }) {
@@ -88,6 +89,63 @@ export function ProgramPickerSheet({ visible, onClose, currentId, onChoose }: { 
           );
         })}
       </ScrollView>
+    </Sheet>
+  );
+}
+
+// ── Restart ──────────────────────────────────────────────────────────────────
+
+/** Confirm a restart: back to the first day of a week, with the done ticks from there cleared. History stays. */
+export function RestartSheet({ visible, onClose, title, body, onConfirm }: { visible: boolean; onClose: () => void; title: string; body: string; onConfirm: () => void }) {
+  return (
+    <Sheet visible={visible} onClose={onClose} title={title}>
+      <View style={{ gap: space.md, paddingTop: space.sm }}>
+        <Text variant="body" tone="secondary">
+          {body}
+        </Text>
+        <Text variant="body" tone="secondary">
+          Your logged workouts, personal records, exercise swaps and day order are kept.
+        </Text>
+        <Button label="Restart" onPress={onConfirm} style={{ marginTop: space.sm }} />
+        <Button label="Not now" variant="secondary" onPress={onClose} />
+      </View>
+    </Sheet>
+  );
+}
+
+// ── Schedule ─────────────────────────────────────────────────────────────────
+
+const shortDate = (d: string) => new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8))).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+/** Pick the date to pin a workout to. It shows on the Calendar there; the Workout tab doesn't move by itself. */
+export function ScheduleSheet({ visible, onClose, dates, current, onPick }: { visible: boolean; onClose: () => void; dates: string[]; current: string | undefined; onPick: (date: string | null) => void }) {
+  const { c } = useTheme();
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Schedule workout">
+      <View style={{ gap: space.md, paddingTop: space.sm }}>
+        <ScrollView style={{ maxHeight: Dimensions.get('window').height * 0.5 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+          {dates.map((d) => {
+            const on = d === current;
+            return (
+              <Pressable
+                key={d}
+                accessibilityRole="button"
+                accessibilityLabel={`Schedule for ${shortDate(d)}`}
+                accessibilityState={{ selected: on }}
+                onPress={() => {
+                  haptics.select();
+                  onPick(d);
+                }}
+                style={{ paddingHorizontal: 12, height: 38, borderRadius: radius.chip, justifyContent: 'center', backgroundColor: on ? c.primaryBtnBg : c.surface2 }}>
+                <Text variant="bodyStrong" color={on ? c.primaryBtnText : c.textPrimary} style={{ fontSize: 13 }}>
+                  {shortDate(d)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {current ? <Button label="Clear date" variant="secondary" onPress={() => onPick(null)} /> : null}
+      </View>
     </Sheet>
   );
 }

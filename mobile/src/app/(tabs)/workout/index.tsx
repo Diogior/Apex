@@ -6,7 +6,7 @@ import { EXERCISE_COUNT, ON_DEMAND, ON_DEMAND_CATEGORIES } from '@/domain';
 import { ConsistencyCard, OnDemandRow, ProgramHeader, RestDayCard, Tile, WeekStrip, WorkoutHero, styleAccent } from '@/features/workout/HomeParts';
 import { ResumeBanner } from '@/features/session/ResumeBanner';
 import { startWorkout } from '@/features/session/start';
-import { MenuSheet, ProgramPickerSheet, WhySheet } from '@/features/workout/ProgramSheets';
+import { MenuSheet, ProgramPickerSheet, RestartSheet, WhySheet } from '@/features/workout/ProgramSheets';
 import { useWorkoutDay } from '@/features/workout/useWorkoutDay';
 import { dayId, usePlan, useProgramStore } from '@/state/program';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -18,15 +18,17 @@ const soon = (what: string) => Alert.alert(what, 'This arrives in a later build 
 export default function WorkoutHome() {
   const { c } = useTheme();
   const { plan, weeks } = usePlan();
-  const { programId, weekIndex, dayIndex, completed, setWeek, setDay, setProgram, toggleComplete } = useProgramStore();
+  const { programId, weekIndex, dayIndex, completed, setWeek, setDay, setProgram, toggleComplete, restartFrom } = useProgramStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
+  const [restart, setRestart] = useState<'phase' | 'program' | null>(null);
   const [category, setCategory] = useState(ON_DEMAND_CATEGORIES[0].id);
 
   const week = weeks[Math.min(weekIndex, weeks.length - 1)];
   const phase = plan.phases[week.phaseIndex];
   const day = week.days[dayIndex];
+  const phaseStart = Math.max(0, weeks.findIndex((w) => w.phaseIndex === week.phaseIndex));
   const done = (i: number) => !!completed[dayId(weekIndex, i)];
   const goal = Math.min(4, plan.daysPerWeek);
   const doneThisWeek = week.days.filter((d, i) => !d.rest && done(i)).length;
@@ -108,6 +110,18 @@ export default function WorkoutHome() {
             setMenuOpen(false);
             router.push('/workout/logs');
           }
+          if (id === 'calendar') {
+            setMenuOpen(false);
+            router.push('/workout/calendar');
+          }
+          if (id === 'reorder') {
+            setMenuOpen(false);
+            router.push('/workout/reorder');
+          }
+          if (id === 'restart_phase' || id === 'restart_program') {
+            setMenuOpen(false);
+            setTimeout(() => setRestart(id === 'restart_phase' ? 'phase' : 'program'), 260);
+          }
         }}
       />
       <ProgramPickerSheet
@@ -117,6 +131,16 @@ export default function WorkoutHome() {
         onChoose={(id) => {
           setProgram(id);
           setPickerOpen(false);
+        }}
+      />
+      <RestartSheet
+        visible={restart !== null}
+        onClose={() => setRestart(null)}
+        title={restart === 'program' ? 'Restart the program?' : `Restart ${phase.name}?`}
+        body={restart === 'program' ? 'You go back to week 1, day 1, and every done tick is cleared.' : `You go back to the first day of ${phase.name} (week ${phaseStart + 1}), and the done ticks from there on are cleared.`}
+        onConfirm={() => {
+          restartFrom(restart === 'program' ? 0 : phaseStart);
+          setRestart(null);
         }}
       />
       <WhySheet visible={whyOpen} onClose={() => setWhyOpen(false)} goal={goal} />

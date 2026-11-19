@@ -1,23 +1,24 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { PrescribedExercise } from '@/domain';
 import { startWorkout } from '@/features/session/start';
+import { nextDates } from '@/features/program/schedule';
 import { ActionButton, SeriesBlock, SetsSheet } from '@/features/workout/DetailParts';
 import { styleAccent } from '@/features/workout/HomeParts';
+import { ScheduleSheet } from '@/features/workout/ProgramSheets';
 import { RidgeArt } from '@/features/workout/RidgeArt';
 import { useWorkoutDay } from '@/features/workout/useWorkoutDay';
+import { today } from '@/state/nutrition';
 import { dayId, usePlan, useProgramStore } from '@/state/program';
 import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, Chip, Icon, SectionLabel, StatTrio, Text } from '@/ui';
 import { EmptyState } from '@/ui/EmptyState';
-
-const soon = (what: string) => Alert.alert(what, 'This arrives in a later build step.');
 
 /** Workout detail for a program day (`plan-<week>-<day>`) or an On Demand session (`od-<id>`). */
 export default function WorkoutDetail() {
@@ -31,6 +32,9 @@ export default function WorkoutDetail() {
   const inProgress = useSessionStore((s) => s.active?.id === id);
   const [open, setOpen] = useState<PrescribedExercise | null>(null);
   const [saved, setSaved] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const scheduled = useProgramStore((s) => s.scheduled);
+  const schedule = useProgramStore((s) => s.schedule);
   const day = ref?.day ?? null;
   const context = ref?.context ?? '';
   const effort = ref?.effort ?? null;
@@ -78,7 +82,7 @@ export default function WorkoutDetail() {
         <View style={{ paddingHorizontal: space.lg, gap: space.xl }}>
           <View style={{ flexDirection: 'row' }}>
             <ActionButton icon="bookmark" label={saved ? 'Saved' : 'Save'} active={saved} onPress={() => setSaved((s) => !s)} />
-            <ActionButton icon="calendar" label="Schedule" onPress={() => soon('Schedule')} />
+            {markKey && <ActionButton icon="calendar" label={scheduled[dayId(markKey[0], markKey[1])] ? 'Scheduled' : 'Schedule'} active={!!scheduled[dayId(markKey[0], markKey[1])]} onPress={() => setScheduling(true)} />}
             <ActionButton icon="history" label="History" onPress={() => router.push({ pathname: '/workout/logs', params: { title: day.title } })} />
             {markKey && <ActionButton icon="check" label={isDone ? 'Done' : 'Mark off'} active={isDone} onPress={() => toggleComplete(markKey[0], markKey[1])} />}
           </View>
@@ -138,6 +142,18 @@ export default function WorkoutDetail() {
       </View>
 
       <SetsSheet ex={open} onClose={() => setOpen(null)} />
+      {markKey && (
+        <ScheduleSheet
+          visible={scheduling}
+          onClose={() => setScheduling(false)}
+          dates={nextDates(today())}
+          current={scheduled[dayId(markKey[0], markKey[1])]}
+          onPick={(date) => {
+            schedule(markKey[0], markKey[1], date);
+            setScheduling(false);
+          }}
+        />
+      )}
     </View>
   );
 }

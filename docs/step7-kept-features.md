@@ -202,17 +202,57 @@ Dio, 2026-11-14: the web engine's goal logic didn't make sense on the phone (a l
 
 ## 7f: Builder, schedule, roster
 
-- **Workout builder:**
-  - Make a custom workout from the library, with series and sets, save it, and start it in the logger.
-  - Custom exercises get AI muscle tagging (Haiku, the web's `exerciseTagAI` prompt).
-- **Calendar / Schedule:** a month view of planned and done days. "Schedule" on workout detail moves a day to a date.
-- **Reorder days:** drag to reorder this week's days, with Reset order.
-- **Restart phase:** restart the current phase or the program, with a confirmation. Completed history is kept.
-- **Client roster (More → Clients, accounts with the admin claim only):**
-  - **List:** each client with goal, current weight, goal weight and trend, sessions, and last workout.
-  - **Client detail:** weight chart, today's food, recent workouts, goal config.
-  - **Data:** reads both v1 and v2 docs, so phone users show up.
-  - **No setup change:** reads only, and the existing rules already allow this.
+Planned on Opus 2026-11-18, after 7e. Split in three, each phone-tested and committed on its own.
+
+### What I found
+
+- **Your place in the program is a cursor, not a date.** The program store keeps `weekIndex` and `dayIndex`, and you pick the day yourself. Done ticks are keyed `week-day`, a finished workout records `{week, day}` and ticks that key, and routes are `plan-W-D`. Nothing in the program knows about calendar dates.
+- **The program store lives on the phone only.** It isn't synced, so reordering, restarting and scheduling stay on this phone, the same as your current week and day today.
+- **The web's AI tagger doesn't fit the phone.** It picks one muscle out of the web's 10 broad groups, with no secondary muscles. The phone's catalogue and volume use 18 muscles with primary and secondary lists.
+- **The web roster reads only web docs**, and for the goal weight it reads the web engine's goal config. Phone clients log to v2 docs, and their goal comes from the plan (`apex_goal_v2` plus onboarding).
+- **The roster needs no setup.** The phone already writes the `/users/{uid}` parent doc that the roster lists, and the rules already let an admin read every client's storage.
+
+### 7f-1: Program tools
+
+- **Reorder days** (Workout menu): move days with up and down arrows, the same control as Rearrange series in the logger, plus Reset order.
+  - **One order for the whole program:** a permutation of the 7 day slots, rest days included. It applies to every week, so a rest day you move to Wednesday stays there.
+  - **Nothing gets lost:** days keep their original index under the hood, so done ticks, `plan-W-D` routes, swaps and logged workouts follow the workout, not the position.
+- **Restart phase / Restart program** (both in the menu, as in SPEC 4.2), each with a confirmation:
+  - **What it does:** goes back to the first week of the phase (or week 1) on its first day, and clears the done ticks from there on.
+  - **What stays:** workout history, PRs, load suggestions (they come from your logs), swaps and your day order.
+- **Calendar** (menu) and **Schedule** (workout detail):
+  - **The month view:** done workouts on the dates you did them, and upcoming program days laid out from today forward in your day order (the selected day = today).
+  - **Schedule:** pins a workout to a date you pick, and the calendar shows it there. Tapping a planned day opens that workout.
+  - **Today stays manual:** the Workout tab doesn't jump to a day because of the date.
+
+### 7f-2: Workout builder and custom exercises
+
+- **Builder** (Workout home tile):
+  - **Building:** name the workout, add exercises from the library (custom ones included), set sets and a rep range for each, and group them into series (straight, superset, triset). Rest times come from the training config by exercise type.
+  - **Saving:** stored in a new synced doc, `apex_custom_workouts_v1`. Saved workouts appear in On Demand under a new "Mine" chip, with "Sessions you save will show up here" as the empty state. They start in the logger like any On Demand session, through a new `cw-<id>` route.
+- **Custom exercises:** add one by name.
+  - **Tagging:** Haiku suggests primary and secondary muscles from the 18, plus equipment and compound or isolation, as JSON checked against the catalogue's lists. You can change the chips before saving; the AI only suggests.
+  - **Storage:** `apex_custom_exercises_v2`, synced. The web's `apex_custom_exercises_v1` is read once and its old muscle names mapped (back to lats, delts to side delts, and so on).
+  - **Where they show:** a "Custom" filter in the library, in the Swap sheet, and in weekly volume.
+
+### 7f-3: Client roster (More → Clients, admin claim only)
+
+- **Who sees it:** the row shows only when your sign-in token carries the `admin` claim.
+- **Reading:** one read of each client's storage collection. It takes the profile (`apex_user_v1`), weigh-ins (v2, plus web v1), the goal (`apex_goal_v2`), workouts (v2 months, plus web history) and today's food (v2, plus web v1).
+- **Goal and weight:** shown with the same plan logic the client sees on their own Goal card, not the web engine's goal config.
+- **List:** name, goal, current weight and goal weight, the 7-day trend, sessions, and last workout.
+- **Client detail:** weight chart, Goal card, today's food against targets, and recent workouts (opening the same log detail as 7e, read-only).
+- **Read only:** no writes and no rules change. The web roster on `main` still reads only v1 docs; it's fixes-only, so it stays as it is unless Dio asks.
+
+### Decisions for Dio (7f)
+
+1. Up/down arrows for reordering rather than drag, and one order for every week. Recommended.
+2. Restart keeps history, PRs, swaps and day order, and clears only the done ticks from the restart point on. Recommended.
+3. The calendar projects upcoming days from your selected day, Schedule pins a day to a date, and the Workout tab stays manual. Recommended. The alternative makes the program date-driven, so today's workout follows the calendar.
+4. Reorder, restart and schedule stay on this phone, like the rest of the program position. Recommended for now; syncing the program store can come later on its own.
+5. The custom-exercise AI tag is rewritten for the 18 muscles, editable, with web custom exercises imported once. Recommended.
+6. The roster on the phone reads v1 and v2 and uses the plan's goal, and the web roster is left alone. Recommended.
+7. Three parts, each phone-tested and committed: 7f-1 program tools, 7f-2 builder, 7f-3 roster. Recommended.
 
 ## 7g: Apple Health
 

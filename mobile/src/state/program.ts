@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { kv } from '@/data/kv';
 import { allWeeks, generatePlan, type EffortModel, type GenerateOptions, type Level, type Plan } from '@/domain';
+import { applyOrder, identityOrder, isIdentity, remapKeyed, validOrder } from '@/features/program/order';
 import { feedbackByExercise } from '@/features/session/Feedback';
 import { useSessionStore } from './session';
 
@@ -26,9 +27,19 @@ type ProgramState = {
   completed: Record<string, true>;
   /** "Swap all" choices: original exercise id → replacement id, for this program. */
   swaps: Record<string, string>;
+  /** The order of the week's days: `dayOrder[p]` is the original day shown at position p. Null = the program's own order. */
+  dayOrder: number[] | null;
+  /** Days pinned to a date, keyed `${weekIndex}-${dayIndex}`: `YYYY-MM-DD`. */
+  scheduled: Record<string, string>;
   /** Programs finished (every day of the last week done): program id → when it was first noticed. Kept when you switch programs. */
   finished: Record<string, number>;
   markFinished: (programId: string, ts: number) => void;
+  /** Reorder the week's days. Done ticks, pinned dates and the selected day move with their workouts. */
+  setDayOrder: (order: number[]) => void;
+  /** Go back to the first day of `weekIndex` and clear the done ticks from there on. History is untouched. */
+  restartFrom: (weekIndex: number) => void;
+  /** Pin a day to a date, or clear its pin with null. */
+  schedule: (weekIndex: number, dayIndex: number, date: string | null) => void;
   setProgram: (programId: string) => void;
   /** Generator settings (level, goal, equipment, session minutes) without resetting progress. */
   setSettings: (s: Partial<Pick<ProgramState, 'level' | 'goal' | 'equipment' | 'sessionMinutes' | 'weakPoints' | 'targetLook' | 'effortModel'>>) => void;
@@ -58,12 +69,38 @@ export const useProgramStore = create<ProgramState>()(
       completed: {},
       swaps: {},
       finished: {},
+      dayOrder: null,
+      scheduled: {},
+      setDayOrder: (order) =>
+        set((s) => {
+          if (!validOrder(order)) return s;
+          const from = s.dayOrder && validOrder(s.dayOrder) ? s.dayOrder : identityOrder();
+          return {
+            dayOrder: isIdentity(order) ? null : order,
+            completed: remapKeyed(s.completed, from, order),
+            scheduled: remapKeyed(s.scheduled, from, order),
+            dayIndex: order.indexOf(from[s.dayIndex]),
+          };
+        }),
+      restartFrom: (weekIndex) =>
+        set((s) => ({
+          weekIndex,
+          dayIndex: 0,
+          completed: Object.fromEntries(Object.entries(s.completed).filter(([k]) => Number(k.split('-')[0]) < weekIndex)) as Record<string, true>,
+        })),
+      schedule: (w, d, date) =>
+        set((s) => {
+          const next = { ...s.scheduled };
+          if (date) next[dayId(w, d)] = date;
+          else delete next[dayId(w, d)];
+          return { scheduled: next };
+        }),
       markFinished: (programId, ts) => set((s) => (s.finished[programId] ? s : { finished: { ...s.finished, [programId]: ts } })),
       weakPoints: [],
       targetLook: 'classic',
       effortModel: 'perSet',
       // A new program restarts progress; the user's profile settings carry over.
-      setProgram: (programId) => set({ programId, weekIndex: 0, dayIndex: 0, completed: {}, swaps: {} }),
+      setProgram: (programId) => set({ programId, weekIndex: 0, dayIndex: 0, completed: {}, swaps: {}, dayOrder: null, scheduled: {} }),
       setSettings: (patch) => set(patch),
       setWeek: (weekIndex) => set({ weekIndex }),
       setDay: (dayIndex) => set({ dayIndex }),
@@ -88,7 +125,7 @@ export const useProgramStore = create<ProgramState>()(
     {
       name: 'apex.program.v1',
       storage: createJSONStorage(() => kv),
-      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps, finished }) => ({
+      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps, finished, dayOrder, scheduled }) => ({
         programId,
         level,
         goal,
@@ -102,6 +139,8 @@ export const useProgramStore = create<ProgramState>()(
         completed,
         swaps,
         finished,
+        dayOrder,
+        scheduled,
       }),
     },
   ),
@@ -117,6 +156,7 @@ export function usePlan(): { plan: Plan; weeks: Plan['phases'][number]['weeks'] 
   const weakPoints = useProgramStore((s) => s.weakPoints);
   const targetLook = useProgramStore((s) => s.targetLook);
   const effortModel = useProgramStore((s) => s.effortModel);
+  const dayOrder = useProgramStore((s) => s.dayOrder);
   const history = useSessionStore((s) => s.history);
   return useMemo(() => {
     const opts: GenerateOptions = { programId, goal, weakPoints, targetLook, effortModel, feedback: feedbackByExercise(history) };
@@ -124,6 +164,8 @@ export function usePlan(): { plan: Plan; weeks: Plan['phases'][number]['weeks'] 
     if (equipment) opts.equipment = equipment;
     if (sessionMinutes !== undefined) opts.sessionMinutes = sessionMinutes;
     const plan = generatePlan(opts);
-    return { plan, weeks: allWeeks(plan) };
-  }, [programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, history]);
+    // The user's day order applies to every week; days are renumbered by position so "Day 3" is the third one shown.
+    const weeks = allWeeks(plan).map((w) => ({ ...w, days: applyOrder(w.days, dayOrder).map((d, i) => ({ ...d, dayNumber: i + 1 })) }));
+    return { plan, weeks };
+  }, [programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, history, dayOrder]);
 }
