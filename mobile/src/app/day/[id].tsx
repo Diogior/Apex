@@ -82,6 +82,7 @@ export default function WorkoutDetail() {
         <View style={{ paddingHorizontal: space.lg, gap: space.xl }}>
           <View style={{ flexDirection: 'row' }}>
             <ActionButton icon="bookmark" label={saved ? 'Saved' : 'Save'} active={saved} onPress={() => setSaved((s) => !s)} />
+            {id?.startsWith('cw-') && <ActionButton icon="notes" label="Edit" onPress={() => router.push({ pathname: '/workout/builder', params: { id: id.slice(3) } })} />}
             {markKey && <ActionButton icon="calendar" label={scheduled[dayId(markKey[0], markKey[1])] ? 'Scheduled' : 'Schedule'} active={!!scheduled[dayId(markKey[0], markKey[1])]} onPress={() => setScheduling(true)} />}
             <ActionButton icon="history" label="History" onPress={() => router.push({ pathname: '/workout/logs', params: { title: day.title } })} />
             {markKey && <ActionButton icon="check" label={isDone ? 'Done' : 'Mark off'} active={isDone} onPress={() => toggleComplete(markKey[0], markKey[1])} />}

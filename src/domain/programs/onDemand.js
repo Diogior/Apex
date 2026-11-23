@@ -1,6 +1,7 @@
 // On Demand: short standalone sessions outside the weekly program.
 
-import { EQUIPMENT_LABELS, EXERCISES, MUSCLE_LABELS } from "./exercises.js";
+import { cleanWorkout, defaultRestSec, getExercise } from "./custom.js";
+import { EQUIPMENT_LABELS, MUSCLE_LABELS } from "./exercises.js";
 import { estimateMinutes } from "./generate.js";
 
 export const ON_DEMAND_CATEGORIES = [
@@ -69,17 +70,22 @@ const SESSIONS = [
   },
 ];
 
-/** On Demand session in the same shape as a program day, so one detail screen shows both. */
-export function getOnDemand(id) {
-  const s = SESSIONS.find((x) => x.id === id);
-  if (!s) return null;
-  const series = s.series.map((group, gi) => {
+/**
+ * A session in the same shape as a program day, so one detail screen shows On Demand sessions and custom
+ * workouts too. Exercises that no longer exist (a deleted custom exercise) are skipped; null when none remain.
+ */
+function buildDay(s, extra = {}) {
+  const groups = s.series
+    .map((group) => group.filter(([exerciseId]) => getExercise(exerciseId)))
+    .filter((group) => group.length);
+  if (!groups.length) return null;
+  const series = groups.map((group, gi) => {
     const label = String.fromCharCode(65 + gi);
     return {
       label,
       kind: group.length === 1 ? "straight" : group.length === 2 ? "superset" : "triset",
       exercises: group.map(([exerciseId, sets, r, restSec], k) => {
-        const ex = EXERCISES[exerciseId];
+        const ex = getExercise(exerciseId);
         const last = k === group.length - 1;
         return {
           slot: group.length === 1 ? label : `${label}${k + 1}`,
@@ -97,20 +103,34 @@ export function getOnDemand(id) {
       }),
     };
   });
-  const exercises = series.flatMap((x) => x.exercises.map((e) => EXERCISES[e.exerciseId]));
+  const exercises = series.flatMap((x) => x.exercises.map((e) => getExercise(e.exerciseId)));
   const muscles = [...new Set(exercises.map((e) => e.primary[0]))].map((m) => MUSCLE_LABELS[m]);
-  const equipment = [...new Set(exercises.flatMap((e) => e.needs))].filter((e) => e !== "bodyweight").map((e) => EQUIPMENT_LABELS[e]);
+  const equipment = [...new Set(exercises.flatMap((e) => e.needs))].filter((e) => e !== "bodyweight").map((e) => EQUIPMENT_LABELS[e] ?? e);
   return {
     key: s.id,
     title: s.title,
-    category: s.category,
-    level: s.level,
     rest: false,
     muscles,
     equipment,
     series,
     stats: { exercises: exercises.length, sets: series.reduce((n, x) => n + x.exercises.reduce((m, e) => m + e.sets.length, 0), 0), minutes: estimateMinutes(series) },
+    ...extra,
   };
+}
+
+export function getOnDemand(id) {
+  const s = SESSIONS.find((x) => x.id === id);
+  return s ? buildDay(s, { category: s.category, level: s.level }) : null;
+}
+
+/** A saved custom workout (step 7f-2) as a day. Rest between sets comes from the training config. */
+export function workoutToDay(workout) {
+  const w = cleanWorkout(workout);
+  if (!w) return null;
+  return buildDay(
+    { id: `cw-${w.id}`, title: w.title, series: w.series.map((s) => s.exercises.map((e) => [e.exerciseId, e.sets, e.reps, defaultRestSec(getExercise(e.exerciseId))])) },
+    { category: "mine" },
+  );
 }
 
 export const ON_DEMAND = SESSIONS.map((s) => getOnDemand(s.id));

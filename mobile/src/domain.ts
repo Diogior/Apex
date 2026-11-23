@@ -190,9 +190,32 @@ export type CatalogExercise = {
   cues: string[];
   kind: 'compound' | 'isolation' | 'mobility';
   stim: number;
+  /** True for exercises you created yourself (step 7f-2). */
+  custom?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
 };
 export const EXERCISES = engine.EXERCISES as Record<string, CatalogExercise>;
 export const EXERCISE_LIST = engine.EXERCISE_LIST as CatalogExercise[];
+/** A built-in or custom exercise by id. Use this wherever a logged exercise id is looked up. */
+export const getExercise = engine.getExercise as (id: string) => CatalogExercise | undefined;
+/** The built-in catalogue followed by your own exercises. */
+export const allExercises = engine.allExercises as () => CatalogExercise[];
+export const setCustomExercises = engine.setCustomExercises as (list: CatalogExercise[]) => void;
+export const makeCustomExercise = engine.makeCustomExercise as unknown as (
+  raw: { id?: string; name: string; primary: string[]; secondary?: string[]; equipment?: string; isCompound?: boolean; createdAt?: number },
+  taken?: string[],
+) => CatalogExercise | null;
+export const importWebCustom = engine.importWebCustom as unknown as (v1: unknown, existingNames?: string[]) => CatalogExercise[];
+export type ExerciseTag = { primary: Muscle[]; secondary: Muscle[]; equipment: string; isCompound: boolean };
+export const tagPrompt = engine.tagPrompt as (name: string) => { system: string; user: string };
+export const parseTagJson = engine.parseTagJson as (text: string) => ExerciseTag | null;
+export const CUSTOM_EQUIPMENT = engine.CUSTOM_EQUIPMENT as string[];
+export type CustomEntry = { exerciseId: string; sets: number; reps: { min: number; max: number } | { seconds: number } };
+export type CustomWorkout = { id: string; title: string; createdAt: number; updatedAt: number; series: { exercises: CustomEntry[] }[] };
+export const cleanWorkout = engine.cleanWorkout as (w: unknown) => CustomWorkout | null;
+export const defaultEntry = engine.defaultEntry as (exerciseId: string) => CustomEntry;
+export const workoutToDay = engine.workoutToDay as (w: CustomWorkout) => TrainingDay | null;
 export const MUSCLE_LABELS = engine.MUSCLE_LABELS as Record<Muscle, string>;
 export const EQUIPMENT_LABELS = engine.EQUIPMENT_LABELS as Record<string, string>;
 export const MUSCLES = engine.MUSCLES as Exclude<Muscle, 'mobility'>[];

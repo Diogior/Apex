@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EXERCISES } from '@/domain';
+import { getExercise } from '@/domain';
 import { findLogRecord, logStats } from '@/features/history/logs';
 import { effortLabel, findPRs, formatWeight, fromKg, type WorkoutRecord } from '@/features/session/logic';
 import { useLegacyStore } from '@/state/legacy';
@@ -97,7 +97,7 @@ export default function LogDetail() {
         <View style={{ gap: space.md }}>
           <SectionLabel>Exercises</SectionLabel>
           {record.exercises.map((ex, i) => {
-            const cat = EXERCISES[ex.exerciseId];
+            const cat = getExercise(ex.exerciseId);
             const work = ex.sets.filter((s) => s.type !== 'WRM');
             return (
               <Card key={`${ex.exerciseId}-${i}`} style={{ gap: space.sm }}>

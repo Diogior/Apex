@@ -2,9 +2,9 @@
 // screens live in app/workout/library*.
 import { EQUIPMENT_PRESETS, isAvailable, type CatalogExercise } from '@/domain';
 
-export type LibraryFilter = { query: string; muscle: string | null; equipment: string | null; availableOnly: boolean };
+export type LibraryFilter = { query: string; muscle: string | null; equipment: string | null; availableOnly: boolean; customOnly: boolean };
 
-export const emptyLibraryFilter: LibraryFilter = { query: '', muscle: null, equipment: null, availableOnly: false };
+export const emptyLibraryFilter: LibraryFilter = { query: '', muscle: null, equipment: null, availableOnly: false, customOnly: false };
 
 /** The kit your equipment setting makes available, for the "Available with my gym" filter. */
 export function availableKit(equipment: string | string[] | undefined): string[] {
@@ -21,6 +21,7 @@ export function filterExercises(list: CatalogExercise[], filter: LibraryFilter, 
     if (filter.muscle && !e.primary.includes(filter.muscle as never) && !e.secondary.includes(filter.muscle as never)) return false;
     if (filter.equipment && e.equipment !== filter.equipment) return false;
     if (filter.availableOnly && !isAvailable(e, kit)) return false;
+    if (filter.customOnly && !e.custom) return false;
     return true;
   });
 }

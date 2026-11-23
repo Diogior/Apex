@@ -235,6 +235,8 @@ Planned on Opus 2026-11-18, after 7e. Split in three, each phone-tested and comm
   - **Storage:** `apex_custom_exercises_v2`, synced. The web's `apex_custom_exercises_v1` is read once and its old muscle names mapped (back to lats, delts to side delts, and so on).
   - **Where they show:** a "Custom" filter in the library, in the Swap sheet, and in weekly volume.
 
+*Built (2026-11-18):* domain `src/domain/programs/custom.js` (registry so every screen finds custom exercises by id with `getExercise`; the generator never sees it, so plans stay deterministic), `onDemand.js` now builds days through one `buildDay` shared with custom workouts; store `mobile/src/state/custom.ts`; sync `data/customSync.ts` (docs `apex_custom_exercises_v2` and `apex_custom_workouts_v1`, merge by id with deletion times; web v1 exercises imported once, "custom"-tagged ones skipped because they have no muscle). Screens: `app/workout/builder.tsx`, `features/builder/{ExercisePicker,ExerciseForm,tagExercise}`. Added: "Mine" chip in On Demand, `cw-<id>` route with an Edit button, Custom filter in the library, Custom tab in the Swap sheet, edit/delete of a custom exercise from its library page. Weekly volume counts custom exercises. The AI tag uses the existing Haiku model through the proxy.
+
 ### 7f-3: Client roster (More → Clients, admin claim only)
 
 - **Who sees it:** the row shows only when your sign-in token carries the `admin` claim.

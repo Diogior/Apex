@@ -1,12 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EQUIPMENT_LABELS, EXERCISES, MUSCLE_LABELS } from '@/domain';
+import { EQUIPMENT_LABELS, MUSCLE_LABELS, getExercise, type CatalogExercise } from '@/domain';
+import { ExerciseFormSheet } from '@/features/builder/ExerciseForm';
 import { TrendChart } from '@/features/library/Chart';
 import { exerciseLog } from '@/features/library/exerciseLog';
 import { formatWeight, fromKg } from '@/features/session/logic';
+import { useCustomStore } from '@/state/custom';
 import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
@@ -22,7 +24,10 @@ export default function LibraryExercise() {
   const insets = useSafeAreaInsets();
   const unit = useSessionStore((s) => s.unit);
   const history = useSessionStore((s) => s.history);
-  const cat = id ? EXERCISES[id] : undefined;
+  // Your own exercises live in the shared registry; subscribing re-renders this page when one is edited or deleted.
+  useCustomStore((s) => s.exercises);
+  const [editing, setEditing] = useState<CatalogExercise | null>(null);
+  const cat = id ? getExercise(id) : undefined;
   const w = (kg: number) => formatWeight(Math.round(fromKg(kg, unit)));
 
   const log = useMemo(() => (id ? exerciseLog(history, id, 10) : []), [history, id]);
@@ -113,13 +118,15 @@ export default function LibraryExercise() {
               <SectionLabel>Alternatives</SectionLabel>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                 {cat.substitutes.map((subId) => {
-                  const sub = EXERCISES[subId];
+                  const sub = getExercise(subId);
                   if (!sub) return null;
                   return <Chip key={subId} label={sub.name} onPress={() => router.push({ pathname: '/workout/library/[id]', params: { id: subId } })} />;
                 })}
               </View>
             </View>
           )}
+
+          {cat.custom && <Button label="Edit exercise" variant="secondary" size="md" icon="notes" onPress={() => setEditing(cat)} />}
 
           <View style={{ gap: space.sm }}>
             <SectionLabel>Your history</SectionLabel>
@@ -169,6 +176,7 @@ export default function LibraryExercise() {
           </View>
         </View>
       </ScrollView>
+      <ExerciseFormSheet target={editing} onClose={() => setEditing(null)} />
     </View>
   );
 }

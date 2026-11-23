@@ -1,6 +1,6 @@
 // Workout logs (step 7e): your finished workouts, from your own phone records and the web app's
 // older ones (read-only, tagged "Web"). Pure helpers; the screens live in app/workout/logs*.
-import { EXERCISES, setsIn, totalVolumeKg, type FeedbackEntry, type RecordLike } from '@/domain';
+import { getExercise, setsIn, totalVolumeKg, type FeedbackEntry, type RecordLike } from '@/domain';
 import type { LegacyRecord } from '@/state/legacy';
 import type { WorkoutRecord } from '@/features/session/logic';
 
@@ -61,7 +61,7 @@ export function loggedExercises(history: WorkoutRecord[]): LoggedExercise[] {
   const byId = new Map<string, LoggedExercise>();
   for (const r of [...history].sort((a, b) => a.ts - b.ts)) {
     for (const ex of r.exercises) {
-      const cat = EXERCISES[ex.exerciseId];
+      const cat = getExercise(ex.exerciseId);
       if (!cat) continue;
       const have = byId.get(ex.exerciseId);
       byId.set(ex.exerciseId, { exerciseId: ex.exerciseId, name: cat.name, lastTs: r.ts, sessions: (have?.sessions ?? 0) + 1 });

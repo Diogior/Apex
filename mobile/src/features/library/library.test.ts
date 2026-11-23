@@ -47,4 +47,10 @@ describe('filterExercises', () => {
     expect(out.some((e) => e.id === 'barbell_bench_press')).toBe(false);
     expect(out.some((e) => e.id === 'db_bench_press')).toBe(true);
   });
+
+  it('the Custom filter keeps only your own exercises', () => {
+    const mine = { ...EXERCISE_LIST[0], id: 'cx_mine', name: 'My move', custom: true };
+    const out = filterExercises([...EXERCISE_LIST, mine], { ...emptyLibraryFilter, customOnly: true }, availableKit('full_gym'));
+    expect(out.map((e) => e.id)).toEqual(['cx_mine']);
+  });
 });

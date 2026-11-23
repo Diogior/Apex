@@ -9,6 +9,7 @@ import {
 import { create } from 'zustand';
 
 import { auth } from '@/data/firebase';
+import { scheduleCustomPush, syncCustomOnSignIn } from '@/data/customSync';
 import { scheduleFoodsPush, syncFoodsOnSignIn } from '@/data/foodsSync';
 import { scheduleGoalPush, syncGoalOnSignIn } from '@/data/goalSync';
 import { scheduleMealPlanPush, syncMealPlanOnSignIn } from '@/data/mealplanSync';
@@ -18,6 +19,7 @@ import { pullProfile, pushProfile, touchUserDoc } from '@/data/profileSync';
 import { scheduleProgressPush, syncProgressOnSignIn } from '@/data/progressSync';
 import { scheduleReboundPush, syncReboundOnSignIn } from '@/data/reboundSync';
 import { useCheckInStore } from './checkins';
+import { useCustomStore } from './custom';
 import { useFoodsStore } from './foods';
 import { useGoalStore } from './goal';
 import { useMealPlanStore } from './mealplan';
@@ -61,6 +63,7 @@ export function startAuthListener() {
     syncNutritionOnSignIn(user.uid).catch(() => {});
     syncFoodsOnSignIn(user.uid).catch(() => {});
     syncMealPlanOnSignIn(user.uid).catch(() => {});
+    syncCustomOnSignIn(user.uid).catch(() => {});
     syncPhysiqueOnSignIn(user.uid).catch(() => {});
     syncReboundOnSignIn(user.uid).catch(() => {});
   });
@@ -97,6 +100,12 @@ useNutritionStore.subscribe((s, prev) => {
 useFoodsStore.subscribe((s) => {
   const { uid } = useAuthStore.getState();
   if (uid && s.dirty) scheduleFoodsPush(uid);
+});
+
+// Push custom exercises and workouts a moment after they change while signed in.
+useCustomStore.subscribe((s) => {
+  const { uid } = useAuthStore.getState();
+  if (uid && (s.dirtyExercises || s.dirtyWorkouts)) scheduleCustomPush(uid);
 });
 
 // Push the meal plan a moment after it changes while signed in.

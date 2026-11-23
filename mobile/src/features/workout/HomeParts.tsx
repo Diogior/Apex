@@ -256,8 +256,8 @@ export function OnDemandRow({ session, onPress }: { session: TrainingDay; onPres
           {session.title}
         </Text>
         <Text variant="caption" tone="secondary">
-          <Text variant="caption" color={levelColor(level, c)}>
-            {level[0].toUpperCase() + level.slice(1)}
+          <Text variant="caption" color={session.category === 'mine' ? c.accentPurple : levelColor(level, c)}>
+            {session.category === 'mine' ? 'Mine' : level[0].toUpperCase() + level.slice(1)}
           </Text>
           {`  ·  ${session.stats.minutes} min  ·  ${session.series.length} series`}
         </Text>

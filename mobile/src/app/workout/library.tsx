@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { EQUIPMENT_LABELS, EXERCISE_LIST, MUSCLES, MUSCLE_LABELS } from '@/domain';
+import { useCustomStore } from '@/state/custom';
 import { availableKit, emptyLibraryFilter, filterExercises, type LibraryFilter } from '@/features/library/library';
 import { useProgramStore } from '@/state/program';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -18,10 +19,12 @@ export default function Library() {
   const [filter, setFilter] = useState<LibraryFilter>(emptyLibraryFilter);
   const equipmentSetting = useProgramStore((s) => s.equipment);
   const kit = useMemo(() => availableKit(equipmentSetting), [equipmentSetting]);
-  const results = useMemo(() => filterExercises(EXERCISE_LIST, filter, kit), [filter, kit]);
+  const mine = useCustomStore((s) => s.exercises);
+  const all = useMemo(() => [...EXERCISE_LIST, ...mine], [mine]);
+  const results = useMemo(() => filterExercises(all, filter, kit), [all, filter, kit]);
 
   return (
-    <Screen title="Exercise library" subtitle={`${results.length} of ${EXERCISE_LIST.length} exercises`} right={<BackButton to="/workout" label="Back to Workout" />}>
+    <Screen title="Exercise library" subtitle={`${results.length} of ${all.length} exercises`} right={<BackButton to="/workout" label="Back to Workout" />}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderRadius: radius.chip, paddingHorizontal: space.md, height: 44 }}>
         <Icon name="search" size={16} color={c.textSecondary} />
         <TextInput
@@ -46,6 +49,7 @@ export default function Library() {
           <Chip key={e} label={EQUIPMENT_LABELS[e] ?? e} selected={filter.equipment === e} onPress={() => setFilter((f) => ({ ...f, equipment: f.equipment === e ? null : e }))} />
         ))}
         <Chip label="Available with my gym" selected={filter.availableOnly} onPress={() => setFilter((f) => ({ ...f, availableOnly: !f.availableOnly }))} />
+        <Chip label="Custom" selected={filter.customOnly} onPress={() => setFilter((f) => ({ ...f, customOnly: !f.customOnly }))} />
       </ScrollView>
 
       {results.length === 0 ? (

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Dimensions, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 
-import { EQUIPMENT_LABELS, EXERCISES, EXERCISE_LIST, MUSCLE_LABELS, type CatalogExercise, type Muscle } from '@/domain';
+import { EQUIPMENT_LABELS, EXERCISE_LIST, MUSCLE_LABELS, getExercise, type CatalogExercise, type Muscle } from '@/domain';
+import { useCustomStore } from '@/state/custom';
 import { describeTempo } from '@/features/workout/format';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
@@ -153,7 +154,8 @@ function SwapBody({ ex, canSwapAll, onSwap }: { ex: SessionExercise; canSwapAll:
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'library' | 'custom'>('library');
   const [picked, setPicked] = useState<CatalogExercise | null>(null);
-  const current = EXERCISES[ex.exerciseId];
+  const current = getExercise(ex.exerciseId);
+  const mine = useCustomStore((s) => s.exercises);
   const q = query.trim().toLowerCase();
   const pool = EXERCISE_LIST.filter((e) => e.id !== ex.exerciseId && e.kind !== 'mobility');
   const matches = (e: CatalogExercise) => !q || e.name.toLowerCase().includes(q) || e.primary.some((m) => muscle(m).toLowerCase().includes(q));
@@ -166,6 +168,10 @@ function SwapBody({ ex, canSwapAll, onSwap }: { ex: SessionExercise; canSwapAll:
   };
   const recommended = pool.filter((e) => (subs.includes(e.id) || e.primary[0] === ex.primary) && matches(e)).sort((a, b) => rank(a) - rank(b));
   const others = q ? pool.filter((e) => !recommended.includes(e) && matches(e)) : [];
+  // Your own exercises: the ones for the same muscle first, then the rest.
+  const myPool = mine.filter((e) => e.id !== ex.exerciseId && matches(e));
+  const myMatch = myPool.filter((e) => e.primary[0] === ex.primary);
+  const myOthers = myPool.filter((e) => e.primary[0] !== ex.primary);
 
   return (
     <View style={{ gap: space.md, paddingTop: space.sm }}>
@@ -192,9 +198,20 @@ function SwapBody({ ex, canSwapAll, onSwap }: { ex: SessionExercise; canSwapAll:
         <Chip label="Custom" selected={tab === 'custom'} onPress={() => setTab('custom')} />
       </View>
       {tab === 'custom' ? (
-        <Text variant="body" tone="secondary" style={{ paddingVertical: space.lg }}>
-          Exercises you create in the Workout builder will appear here.
-        </Text>
+        <ScrollView style={{ maxHeight: LIST_HEIGHT() * 0.8 }} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
+          {mine.length === 0 ? (
+            <Text variant="body" tone="secondary" style={{ paddingVertical: space.lg }}>
+              Exercises you create in the Workout builder will appear here.
+            </Text>
+          ) : myPool.length === 0 ? (
+            <Text variant="body" tone="secondary" style={{ paddingVertical: space.lg }}>
+              Nothing matches “{query}”.
+            </Text>
+          ) : null}
+          {[...myMatch, ...myOthers].map((e) => (
+            <SwapRow key={e.id} e={e} selected={picked?.id === e.id} onPress={() => setPicked(e)} />
+          ))}
+        </ScrollView>
       ) : (
         <ScrollView style={{ maxHeight: LIST_HEIGHT() * 0.8 }} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
           {recommended.length > 0 && (
@@ -334,7 +351,7 @@ export function NotesSheet({ visible, ex, onSave, onClose }: { visible: boolean;
 
 export function InfoSheet({ visible, ex, onClose }: { visible: boolean; ex: SessionExercise | null; onClose: () => void }) {
   const { c } = useTheme();
-  const info = ex ? EXERCISES[ex.exerciseId] : undefined;
+  const info = ex ? getExercise(ex.exerciseId) : undefined;
   return (
     <Sheet visible={visible} onClose={onClose} title={ex?.name}>
       {ex && (

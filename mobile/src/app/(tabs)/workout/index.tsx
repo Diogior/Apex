@@ -1,19 +1,20 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
-import { EXERCISE_COUNT, ON_DEMAND, ON_DEMAND_CATEGORIES } from '@/domain';
+import { EXERCISE_COUNT, ON_DEMAND, ON_DEMAND_CATEGORIES, workoutToDay, type TrainingDay } from '@/domain';
 import { ConsistencyCard, OnDemandRow, ProgramHeader, RestDayCard, Tile, WeekStrip, WorkoutHero, styleAccent } from '@/features/workout/HomeParts';
 import { ResumeBanner } from '@/features/session/ResumeBanner';
 import { startWorkout } from '@/features/session/start';
 import { MenuSheet, ProgramPickerSheet, RestartSheet, WhySheet } from '@/features/workout/ProgramSheets';
 import { useWorkoutDay } from '@/features/workout/useWorkoutDay';
+import { useCustomStore } from '@/state/custom';
 import { dayId, usePlan, useProgramStore } from '@/state/program';
 import { useTheme } from '@/theme/ThemeProvider';
 import { space } from '@/theme/tokens';
 import { Chip, Screen, Text } from '@/ui';
 
-const soon = (what: string) => Alert.alert(what, 'This arrives in a later build step.');
+const MINE = 'mine';
 
 export default function WorkoutHome() {
   const { c } = useTheme();
@@ -23,7 +24,9 @@ export default function WorkoutHome() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
   const [restart, setRestart] = useState<'phase' | 'program' | null>(null);
-  const [category, setCategory] = useState(ON_DEMAND_CATEGORIES[0].id);
+  const [category, setCategory] = useState<string>(ON_DEMAND_CATEGORIES[0].id);
+  const myWorkouts = useCustomStore((s) => s.workouts);
+  const myCount = useCustomStore((s) => s.exercises.length);
 
   const week = weeks[Math.min(weekIndex, weeks.length - 1)];
   const phase = plan.phases[week.phaseIndex];
@@ -32,7 +35,11 @@ export default function WorkoutHome() {
   const done = (i: number) => !!completed[dayId(weekIndex, i)];
   const goal = Math.min(4, plan.daysPerWeek);
   const doneThisWeek = week.days.filter((d, i) => !d.rest && done(i)).length;
-  const sessions = ON_DEMAND.filter((s) => s.category === category);
+  // Custom exercises feed the registry the day is built from, and the store hooks above re-render on change.
+  const sessions: TrainingDay[] =
+    category === MINE
+      ? myWorkouts.map((w) => workoutToDay(w)).filter((d): d is TrainingDay => !!d).reverse()
+      : ON_DEMAND.filter((s) => s.category === category);
   const todayId = `plan-${weekIndex}-${dayIndex}`;
   const today = useWorkoutDay(todayId);
 
@@ -72,8 +79,8 @@ export default function WorkoutHome() {
         )}
 
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Tile icon="library" title="Exercise library" caption={`Explore ${EXERCISE_COUNT} exercises`} onPress={() => router.push('/workout/library')} />
-          <Tile icon="builder" title="Workout builder" caption="Custom workouts" onPress={() => soon('Workout builder')} />
+          <Tile icon="library" title="Exercise library" caption={`Explore ${EXERCISE_COUNT + myCount} exercises`} onPress={() => router.push('/workout/library')} />
+          <Tile icon="builder" title="Workout builder" caption="Custom workouts" onPress={() => router.push('/workout/builder')} />
         </View>
 
         <View style={{ gap: space.md }}>
@@ -86,15 +93,15 @@ export default function WorkoutHome() {
             </Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }} style={{ marginHorizontal: -space.lg }}>
-            {ON_DEMAND_CATEGORIES.map((cat) => (
+            {[...ON_DEMAND_CATEGORIES, { id: MINE, label: 'Mine' }].map((cat) => (
               <Chip key={cat.id} label={cat.label} selected={category === cat.id} onPress={() => setCategory(cat.id)} />
             ))}
           </ScrollView>
           {sessions.length ? (
-            sessions.map((s) => <OnDemandRow key={s.key} session={s} onPress={() => router.push({ pathname: '/day/[id]', params: { id: `od-${s.key}` } })} />)
+            sessions.map((s) => <OnDemandRow key={s.key} session={s} onPress={() => router.push({ pathname: '/day/[id]', params: { id: category === MINE ? s.key : `od-${s.key}` } })} />)
           ) : (
             <Text variant="body" tone="secondary" style={{ paddingVertical: space.lg, textAlign: 'center' }}>
-              Sessions you save will show up here.
+              {category === MINE ? 'Workouts you build show up here. Tap Workout builder to make one.' : 'Sessions you save will show up here.'}
             </Text>
           )}
         </View>

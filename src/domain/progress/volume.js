@@ -4,7 +4,8 @@
 // or its fixed MEV/MRV table (judged under step 7e and rejected: see docs/step7-kept-features.md).
 // The landmarks and this week's target instead come from trainingConfig.js, the same file the
 // program generator itself reads, so the card always agrees with the program.
-import { EXERCISES, MUSCLE_LABELS } from '../programs/exercises.js';
+import { getExercise } from '../programs/custom.js';
+import { MUSCLE_LABELS } from '../programs/exercises.js';
 import { TRAINING_CONFIG as C } from '../programs/trainingConfig.js';
 import { isWorkingSet } from './workouts.js';
 
@@ -25,7 +26,7 @@ export function loggedVolume(records, now, windowDays = 7) {
   for (const r of records) {
     if (r.ts < cutoff || r.ts > now) continue;
     for (const ex of r.exercises) {
-      const cat = EXERCISES[ex.exerciseId];
+      const cat = getExercise(ex.exerciseId);
       if (!cat) continue;
       const n = ex.sets.filter(isWorkingSet).length;
       if (!n) continue;

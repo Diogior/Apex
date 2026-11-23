@@ -3,7 +3,7 @@
 // (src/domain/programs, docs/APEX_TRAINING_SPEC.md §4 and §8).
 // Weights are typed in the user's unit and stored in history as kg.
 import {
-  EXERCISES,
+  getExercise,
   e1rm,
   findPRs as domainPRs,
   markWarm,
@@ -47,7 +47,7 @@ export type SessionExercise = {
 export type SessionSeries = { label: string; kind: Series['kind']; exercises: SessionExercise[] };
 export type SetRef = { uid: string; set: number };
 export type Rest = { after: SetRef; endsAt: number; total: number };
-export type SessionSource = { kind: 'plan'; programId: string; week: number; day: number } | { kind: 'od'; id: string };
+export type SessionSource = { kind: 'plan'; programId: string; week: number; day: number } | { kind: 'od'; id: string } | { kind: 'cw'; id: string };
 export type Session = {
   /** Route id of the workout (`plan-W-D` or `od-ID`), used to resume it. */
   id: string;
@@ -113,7 +113,7 @@ export function createSession(
       primary: ex.primary,
       role: ex.role,
       tempo: ex.tempo,
-      equipmentType: ex.equipmentType ?? EXERCISES[ex.exerciseId]?.equipment,
+      equipmentType: ex.equipmentType ?? getExercise(ex.exerciseId)?.equipment,
       cues: ex.cues,
       interSetStretchSec: ex.interSetStretchSec,
       note: '',
@@ -149,7 +149,7 @@ export function realWarmups(s: Session, history: WorkoutRecord[], unit: Unit): S
     series: s.series.map((series) => ({
       ...series,
       exercises: series.exercises.map((ex) => {
-        const cat = EXERCISES[ex.exerciseId];
+        const cat = getExercise(ex.exerciseId);
         if (!cat) return ex;
         const last = exerciseHistory(history, ex.exerciseId, 1)[0];
         const work = ex.sets.filter((x) => x.type !== 'WRM');
@@ -405,7 +405,7 @@ export function targetFor(
 ) {
   const range = workingRange(ex.sets);
   if (!range) return null;
-  const equipment = ex.equipmentType ?? EXERCISES[ex.exerciseId]?.equipment ?? 'barbell';
+  const equipment = ex.equipmentType ?? getExercise(ex.exerciseId)?.equipment ?? 'barbell';
   return nextTarget({ repRange: [range.min, range.max], equipment, phase, unit }, inUnit(sets, unit), previous ? inUnit(previous, unit) : null);
 }
 
