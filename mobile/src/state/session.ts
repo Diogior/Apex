@@ -16,6 +16,8 @@ type SessionState = {
   dirtyMonths: string[];
   unit: Unit;
   autoRest: boolean;
+  /** Count drop sets and rest-pause/myo-rep sets toward weekly sets per muscle (off: the coach spec's rule). */
+  countIntensifiers: boolean;
   start: (s: Session) => void;
   update: (fn: (s: Session) => Session) => void;
   discard: () => void;
@@ -27,6 +29,7 @@ type SessionState = {
   clearDirty: (months: string[]) => void;
   setUnit: (u: Unit) => void;
   setAutoRest: (on: boolean) => void;
+  setCountIntensifiers: (on: boolean) => void;
 };
 
 export const useSessionStore = create<SessionState>()(
@@ -37,6 +40,7 @@ export const useSessionStore = create<SessionState>()(
       dirtyMonths: [],
       unit: 'lbs',
       autoRest: true,
+      countIntensifiers: false,
       start: (active) => set({ active }),
       update: (fn) => {
         const { active } = get();
@@ -64,11 +68,12 @@ export const useSessionStore = create<SessionState>()(
         set({ unit, active: active ? convertWeights(active, from, unit) : null });
       },
       setAutoRest: (autoRest) => set({ autoRest }),
+      setCountIntensifiers: (countIntensifiers) => set({ countIntensifiers }),
     }),
     {
       name: 'apex.session.v1',
       storage: createJSONStorage(() => kv),
-      partialize: ({ active, history, dirtyMonths, unit, autoRest }) => ({ active, history, dirtyMonths, unit, autoRest }),
+      partialize: ({ active, history, dirtyMonths, unit, autoRest, countIntensifiers }) => ({ active, history, dirtyMonths, unit, autoRest, countIntensifiers }),
     },
   ),
 );

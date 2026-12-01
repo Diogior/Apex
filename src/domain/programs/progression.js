@@ -6,6 +6,9 @@ import { TRAINING_CONFIG } from "./trainingConfig.js";
 const P = TRAINING_CONFIG.progression;
 const half = (w) => Math.round(w * 2) / 2;
 const isWorking = (s) => s.type !== "WRM" && s.kind !== "warmup" && s.kind !== "feeder" && s.reps > 0;
+/** Drop sets and rest-pause/myo-rep mini-sets: extra reps after the real sets, so they never drive the next target. */
+const isIntensifier = (s) => s.type === "DRP" || s.type === "RPS" || s.kind === "dropSet" || s.kind === "restPause" || s.kind === "myoRep";
+const isStraight = (s) => isWorking(s) && !isIntensifier(s);
 
 /** Epley e1RM, as the web app computes it. */
 export function e1rm(load, reps) {
@@ -37,7 +40,7 @@ export function loadIncrement(equipment, unit, phase) {
  * @returns {{ kind: "up"|"reps"|"hold"|"technique", load: number, text: string } | null}
  */
 export function nextTarget(ex, sets, previous = null) {
-  const done = sets.filter((s) => isWorking(s) && s.load > 0);
+  const done = sets.filter((s) => isStraight(s) && s.load > 0);
   if (!ex.repRange || !done.length) return null;
   const [lo, hi] = ex.repRange;
   const load = half(Math.max(...done.map((s) => s.load)));
@@ -54,7 +57,7 @@ export function nextTarget(ex, sets, previous = null) {
   }
 
   // Stalled: same load as last time and no more total reps.
-  const prev = (previous || []).filter((s) => isWorking(s) && s.load > 0);
+  const prev = (previous || []).filter((s) => isStraight(s) && s.load > 0);
   if (prev.length) {
     const prevLoad = half(Math.max(...prev.map((s) => s.load)));
     const prevReps = prev.filter((s) => half(s.load) === prevLoad).reduce((n, s) => n + s.reps, 0);

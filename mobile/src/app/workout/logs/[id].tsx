@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getExercise } from '@/domain';
 import { findLogRecord, logStats } from '@/features/history/logs';
-import { effortLabel, findPRs, formatWeight, fromKg, type WorkoutRecord } from '@/features/session/logic';
+import { effortLabel, findPRs, formatWeight, fromKg, setLabel, type WorkoutRecord } from '@/features/session/logic';
 import { useLegacyStore } from '@/state/legacy';
 import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -47,7 +47,7 @@ export default function LogDetail() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={{ paddingTop: insets.top + space.lg, paddingHorizontal: space.lg, gap: space.xl, paddingBottom: 60 + insets.bottom }}>
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.lg, paddingHorizontal: space.lg, gap: space.xl, paddingBottom: 60 + insets.bottom }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text variant="caption" tone="secondary">
@@ -79,8 +79,8 @@ export default function LogDetail() {
           <View style={{ gap: space.sm }}>
             <SectionLabel>Personal records</SectionLabel>
             <Card style={{ gap: space.md }}>
-              {prs.map((p) => (
-                <View key={p.name} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+              {prs.map((p, i) => (
+                <View key={`${p.name}-${i}`} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
                   <Icon name="trophy" size={18} color={c.accentYellow} />
                   <View style={{ flex: 1 }}>
                     <Text variant="bodyStrong">{p.name}</Text>
@@ -99,14 +99,22 @@ export default function LogDetail() {
           {record.exercises.map((ex, i) => {
             const cat = getExercise(ex.exerciseId);
             const work = ex.sets.filter((s) => s.type !== 'WRM');
+            const paired = ex.pairedWith ? record.exercises.find((e) => e.exerciseId === ex.pairedWith) : undefined;
             return (
               <Card key={`${ex.exerciseId}-${i}`} style={{ gap: space.sm }}>
-                <Text variant="bodyStrong">{cat?.name ?? ex.name ?? ex.exerciseId}</Text>
+                <View style={{ gap: 2 }}>
+                  <Text variant="bodyStrong">{cat?.name ?? ex.name ?? ex.exerciseId}</Text>
+                  {paired ? (
+                    <Text variant="caption" tone="purple">
+                      {`Superset with ${getExercise(paired.exerciseId)?.name ?? paired.name}`}
+                    </Text>
+                  ) : null}
+                </View>
                 <View style={{ gap: 4 }}>
                   {work.map((s, j) => (
                     <View key={j} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                       <Text variant="caption" tone="secondary">
-                        {`Set ${j + 1}`}
+                        {`Set ${j + 1}${['DS', 'RP', 'BO'].includes(setLabel(s)) ? ` · ${setLabel(s)}` : ''}`}
                       </Text>
                       <Text variant="caption">
                         {`${s.reps} × ${w(s.weightKg)} ${unit}`}
@@ -128,7 +136,7 @@ export default function LogDetail() {
             );
           })}
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }

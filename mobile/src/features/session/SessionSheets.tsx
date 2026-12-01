@@ -412,15 +412,19 @@ export function SettingsSheet({
   visible,
   unit,
   autoRest,
+  countIntensifiers,
   onUnit,
   onAutoRest,
+  onCountIntensifiers,
   onClose,
 }: {
   visible: boolean;
   unit: Unit;
   autoRest: boolean;
+  countIntensifiers: boolean;
   onUnit: (u: Unit) => void;
   onAutoRest: (on: boolean) => void;
+  onCountIntensifiers: (on: boolean) => void;
   onClose: () => void;
 }) {
   const { c } = useTheme();
@@ -448,6 +452,15 @@ export function SettingsSheet({
           </View>
           <Switch value={autoRest} onValueChange={onAutoRest} trackColor={{ true: c.accentGreen, false: c.surface2 }} />
         </View>
+        <View style={styles.settingRow}>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Count drop sets and rest-pause</Text>
+            <Text variant="caption" tone="secondary">
+              Toward weekly sets per muscle on the Dashboard. Off matches how your plan counts them.
+            </Text>
+          </View>
+          <Switch value={countIntensifiers} onValueChange={onCountIntensifiers} trackColor={{ true: c.accentGreen, false: c.surface2 }} />
+        </View>
         <Button label="Done" variant="secondary" onPress={onClose} />
       </View>
     </Sheet>
@@ -456,10 +469,21 @@ export function SettingsSheet({
 
 // ── Finish ───────────────────────────────────────────────────────────────────
 
-function FinishBody({ session, setsDone, onDiscard, onLog }: { session: Session; setsDone: number; onDiscard: () => void; onLog: (effort: number | null) => void }) {
+type FinishProps = {
+  session: Session;
+  setsDone: number;
+  /** The session differs from its workout: offer to keep the changes. */
+  changed: boolean;
+  saveLabel: string;
+  onDiscard: () => void;
+  onLog: (effort: number | null, keepChanges: boolean) => void;
+};
+
+function FinishBody({ session, setsDone, changed, saveLabel, onDiscard, onLog }: FinishProps) {
   const { c } = useTheme();
   const elapsed = elapsedSec(session, useNow(1000, !session.pausedAt));
   const [effort, setEffort] = useState<number | null>(null);
+  const [keep, setKeep] = useState(false);
   return (
     <View style={{ gap: space.lg, paddingTop: space.sm }}>
       <Text variant="body" tone="secondary">
@@ -506,9 +530,20 @@ function FinishBody({ session, setsDone, onDiscard, onLog }: { session: Session;
           ))}
         </View>
       </View>
+      {changed ? (
+        <View style={styles.settingRow}>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Keep today&apos;s changes</Text>
+            <Text variant="caption" tone="secondary">
+              {`${saveLabel}. Otherwise the workout stays as it was.`}
+            </Text>
+          </View>
+          <Switch value={keep} onValueChange={setKeep} trackColor={{ true: c.accentGreen, false: c.surface2 }} />
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: space.sm }}>
         <Button label="Exit & discard" variant="secondary" size="md" style={{ flex: 1 }} onPress={onDiscard} />
-        <Button label="Log workout" size="md" style={{ flex: 1 }} disabled={setsDone === 0} onPress={() => onLog(effort)} />
+        <Button label="Log workout" size="md" style={{ flex: 1 }} disabled={setsDone === 0} onPress={() => onLog(effort, changed && keep)} />
       </View>
       {setsDone === 0 && (
         <Text variant="caption" tone="muted" style={{ textAlign: 'center' }}>
@@ -519,24 +554,10 @@ function FinishBody({ session, setsDone, onDiscard, onLog }: { session: Session;
   );
 }
 
-export function FinishSheet({
-  visible,
-  session,
-  setsDone,
-  onDiscard,
-  onLog,
-  onClose,
-}: {
-  visible: boolean;
-  session: Session;
-  setsDone: number;
-  onDiscard: () => void;
-  onLog: (effort: number | null) => void;
-  onClose: () => void;
-}) {
+export function FinishSheet({ visible, onClose, ...body }: FinishProps & { visible: boolean; onClose: () => void }) {
   return (
     <Sheet visible={visible} onClose={onClose} title="Finish and log workout?">
-      <FinishBody session={session} setsDone={setsDone} onDiscard={onDiscard} onLog={onLog} />
+      <FinishBody {...body} />
     </Sheet>
   );
 }

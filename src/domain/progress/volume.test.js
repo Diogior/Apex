@@ -39,6 +39,25 @@ describe('loggedVolume', () => {
     expect(vol.frontDelts).toBe(1);
   });
 
+  it('counts drop sets and rest-pause/myo-rep sets only when the user opts in', () => {
+    const records = [
+      record(NOW, [
+        {
+          exerciseId: 'barbell_bench_press',
+          sets: [
+            { type: 'WRK', reps: 8, weightKg: 80 },
+            { type: 'DRP', kind: 'dropSet', reps: 8, weightKg: 56 },
+            { type: 'RPS', kind: 'restPause', reps: 4, weightKg: 80 },
+            { type: 'RPS', kind: 'myoRep', reps: 4, weightKg: 80 },
+            { type: 'WRK', kind: 'superset', reps: 12, weightKg: 10 },
+          ],
+        },
+      ]),
+    ];
+    expect(loggedVolume(records, NOW, 7).chest).toBe(2);
+    expect(loggedVolume(records, NOW, 7, { countIntensifiers: true }).chest).toBe(5);
+  });
+
   it('skips records with no matching catalog exercise (the web app\'s older workouts)', () => {
     const records = [record(NOW, [{ exerciseId: 'Some Web Exercise Name', sets: [{ type: 'WRK', reps: 8, weightKg: 40 }] }])];
     expect(loggedVolume(records, NOW, 7)).toEqual({});

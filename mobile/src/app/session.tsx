@@ -5,16 +5,22 @@ import { Alert, Dimensions, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseBlock, type ExerciseAction } from '@/features/session/ExerciseBlock';
+import { AddSetSheet, SetOptionsSheet } from '@/features/session/SetSheets';
 import {
+  addSet,
   adjustRest,
+  currentPartner,
   cursorPosition,
   elapsedSec,
   findExercise,
   getSet,
+  isModified,
   logSet,
   moveCursor,
   needsReps,
+  partnerFor,
   pause,
+  removeSet,
   reorderSeries,
   restLeftSec,
   resume,
@@ -25,8 +31,10 @@ import {
   setNote,
   setOrder,
   skipRest,
-  suggestWeight,
+  suggestFor,
   swapExercise,
+  toCustomWorkout,
+  toggleSkip,
   totals,
   unlogSet,
   type Field,
@@ -41,6 +49,7 @@ import type { Editing } from '@/features/session/SetTable';
 import { SummaryView } from '@/features/session/SummaryView';
 import { useNow } from '@/features/session/useNow';
 import { postRecap } from '@/state/coach';
+import { useCustomStore } from '@/state/custom';
 import { useProgramStore } from '@/state/program';
 import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -48,7 +57,7 @@ import { radius, space } from '@/theme/tokens';
 import { Button, Icon, NumberPad, Text, haptics, type IconName } from '@/ui';
 import { EmptyState } from '@/ui/EmptyState';
 
-type SheetKind = ExerciseAction | 'info' | 'settings' | 'finish';
+type SheetKind = ExerciseAction | 'info' | 'settings' | 'finish' | 'addSet' | 'setOptions' | 'partner';
 const PAD_HEIGHT = 330;
 
 function Clock({ session }: { session: Session }) {
@@ -85,12 +94,14 @@ export default function SessionScreen() {
   const history = useSessionStore((s) => s.history);
   const unit = useSessionStore((s) => s.unit);
   const autoRest = useSessionStore((s) => s.autoRest);
+  const countIntensifiers = useSessionStore((s) => s.countIntensifiers);
   const update = useSessionStore((s) => s.update);
   const programId = useProgramStore((s) => s.programId);
 
   const [editing, setEditing] = useState<Editing>(null);
   const [sheet, setSheet] = useState<SheetKind | null>(null);
   const [target, setTarget] = useState<string | null>(null); // exercise uid the open sheet is about
+  const [optRef, setOptRef] = useState<SetRef | null>(null); // set the options sheet is about
   const [done, setDone] = useState<{ title: string; summary: Summary } | null>(null);
 
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -174,7 +185,7 @@ export default function SessionScreen() {
     }
     haptics.success();
     if (sameRef(editing?.ref, ref)) setEditing(null);
-    update((x) => logSet(x, ref, Date.now(), { autoRest, suggestedWeight: suggestWeight(ex, ref.set, history, unit, s.phase) }));
+    update((x) => logSet(x, ref, Date.now(), { autoRest, suggestedWeight: suggestFor(ex, ref.set, history, unit, s.phase) }));
   };
 
   const step = (delta: number) => {
@@ -185,7 +196,18 @@ export default function SessionScreen() {
 
   const togglePause = () => update((x) => (x.pausedAt ? resume(x, Date.now()) : pause(x, Date.now())));
 
-  const finish = (effort: number | null) => {
+  const finish = (effort: number | null, keepChanges: boolean) => {
+    // Today's changes become the workout's new shape only when asked; the template is otherwise untouched.
+    if (keepChanges) {
+      const custom = toCustomWorkout(s);
+      useCustomStore.getState().saveWorkout({
+        ...custom,
+        id: s.source.kind === 'cw' ? s.source.id : undefined,
+        title: s.source.kind === 'cw' ? custom.title : `${custom.title} (my version)`.slice(0, 60),
+        createdAt: 0,
+        updatedAt: 0,
+      });
+    }
     const { finish: save } = useSessionStore.getState();
     const result = save(effort, Date.now());
     if (!result) return;
@@ -267,7 +289,7 @@ export default function SessionScreen() {
                 editing={editing}
                 rest={restView}
                 unit={unit}
-                suggestions={ex.sets.map((_, i) => suggestWeight(ex, i, history, unit, s.phase))}
+                suggestions={ex.sets.map((_, i) => suggestFor(ex, i, history, unit, s.phase))}
                 swapHint={swapHints[ex.exerciseId] ?? null}
                 onFeedback={(fb) => update((x) => setFeedback(x, ex.uid, fb))}
                 onCell={editCell}
@@ -281,6 +303,12 @@ export default function SessionScreen() {
                   pos.current.table[ex.uid] = y;
                 }}
                 onAction={(a) => openSheet(a, ex.uid)}
+                onAddSet={() => openSheet('addSet', ex.uid)}
+                onSetOptions={(ref) => {
+                  setOptRef(ref);
+                  openSheet('setOptions', ex.uid);
+                }}
+                onRestore={(ref) => update((x) => toggleSkip(x, ref))}
               />
             </View>
           )),
@@ -352,11 +380,58 @@ export default function SessionScreen() {
         visible={sheet === 'settings'}
         unit={unit}
         autoRest={autoRest}
+        countIntensifiers={countIntensifiers}
         onUnit={(u) => useSessionStore.getState().setUnit(u)}
         onAutoRest={(on) => useSessionStore.getState().setAutoRest(on)}
+        onCountIntensifiers={(on) => useSessionStore.getState().setCountIntensifiers(on)}
         onClose={closeSheet}
       />
-      <FinishSheet visible={sheet === 'finish'} session={s} setsDone={setsDone} onDiscard={discard} onLog={finish} onClose={closeSheet} />
+      {/* One sheet for both steps (set type, then superset partner): see AddSetSheet. */}
+      <AddSetSheet
+        visible={sheet === 'addSet' || sheet === 'partner'}
+        picking={sheet === 'partner'}
+        ex={targetEx}
+        onClose={closeSheet}
+        onPickPartner={() => setSheet('partner')}
+        onAdd={(label) => {
+          if (!targetEx) return;
+          const partner = label === 'SS' ? currentPartner(targetEx) ?? undefined : undefined;
+          update((x) => addSet(x, targetEx.uid, label, partner));
+          haptics.success();
+          closeSheet();
+        }}
+        onPartner={(id) => {
+          const partner = partnerFor(id);
+          if (targetEx && partner) {
+            update((x) => addSet(x, targetEx.uid, 'SS', partner));
+            haptics.success();
+          }
+          closeSheet();
+        }}
+      />
+      <SetOptionsSheet
+        visible={sheet === 'setOptions'}
+        set={optRef ? getSet(s, optRef) ?? null : null}
+        onClose={closeSheet}
+        onSkip={() => {
+          if (optRef) update((x) => toggleSkip(x, optRef));
+          closeSheet();
+        }}
+        onRemove={() => {
+          if (optRef) update((x) => removeSet(x, optRef));
+          closeSheet();
+        }}
+      />
+      <FinishSheet
+        visible={sheet === 'finish'}
+        session={s}
+        setsDone={setsDone}
+        changed={isModified(s)}
+        saveLabel={s.source.kind === 'cw' ? `Update "${s.title}" with today's changes` : "Save today's version under On Demand → Mine"}
+        onDiscard={discard}
+        onLog={finish}
+        onClose={closeSheet}
+      />
     </View>
   );
 }

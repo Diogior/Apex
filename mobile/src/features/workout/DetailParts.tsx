@@ -4,6 +4,7 @@ import { formatReps, summarizeSets, type PrescribedExercise, type Series } from 
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Badge, Button, Icon, Sheet, Text, haptics, type IconName } from '@/ui';
+import { setLabel } from '@/features/session/logic';
 import { describeTempo, formatRest } from './format';
 
 export function ActionButton({ icon, label, active, onPress }: { icon: IconName; label: string; active?: boolean; onPress: () => void }) {
@@ -109,7 +110,7 @@ export function SetsSheet({ ex, onClose }: { ex: PrescribedExercise | null; onCl
                   {i + 1}
                 </Text>
                 <View style={[styles.td, { alignItems: 'flex-start' }]}>
-                  <Badge label={s.type} tone={s.type === 'RPS' || s.type === 'DRP' ? 'purple' : 'neutral'} />
+                  <Badge label={setLabel(s)} tone={s.type === 'RPS' || s.type === 'DRP' ? 'purple' : 'neutral'} />
                 </View>
                 <Text variant="bodyStrong" style={styles.td}>
                   {formatReps(s.reps)}

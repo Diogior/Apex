@@ -59,7 +59,7 @@ export function ExerciseBlock({ ex, series, first, onAction, onTableLayout, swap
             {ex.name}
           </Text>
           <Text variant="caption" numberOfLines={2}>
-            {summarizeSets(ex.sets)}
+            {summarizeSets(ex.sets.filter((x) => !x.partner && !x.log.skipped))}
           </Text>
           <Text variant="caption" tone="secondary">
             Tempo {ex.tempo}

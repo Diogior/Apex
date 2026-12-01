@@ -7,7 +7,7 @@
 import { getExercise } from '../programs/custom.js';
 import { MUSCLE_LABELS } from '../programs/exercises.js';
 import { TRAINING_CONFIG as C } from '../programs/trainingConfig.js';
-import { isWorkingSet } from './workouts.js';
+import { isIntensifier, isWorkingSet } from './workouts.js';
 
 /** This phase's low/high weekly-set landmarks for a muscle (trainingConfig.js §5, the generator's own numbers). */
 export function volumeRange(muscle, phase) {
@@ -19,8 +19,11 @@ export function volumeRange(muscle, phase) {
  * Working sets per muscle logged in the window before `now`: 1 for each primary muscle, 0.5 for
  * each secondary (the same weighting the generator uses), warm-ups excluded. Records with no
  * catalog exercise id (the web app's older workouts) are skipped rather than guessed at.
+ * Drop sets and rest-pause/myo-rep mini-sets count only with `countIntensifiers` (a user setting).
+ * @param {{ countIntensifiers?: boolean }} [opts]
  */
-export function loggedVolume(records, now, windowDays = 7) {
+export function loggedVolume(records, now, windowDays = 7, opts = {}) {
+  const counts = (s) => isWorkingSet(s) && (opts.countIntensifiers || !isIntensifier(s));
   const cutoff = now - windowDays * 86400000;
   const out = {};
   for (const r of records) {
@@ -28,7 +31,7 @@ export function loggedVolume(records, now, windowDays = 7) {
     for (const ex of r.exercises) {
       const cat = getExercise(ex.exerciseId);
       if (!cat) continue;
-      const n = ex.sets.filter(isWorkingSet).length;
+      const n = ex.sets.filter(counts).length;
       if (!n) continue;
       for (const m of cat.primary) out[m] = (out[m] ?? 0) + n;
       for (const m of cat.secondary) out[m] = (out[m] ?? 0) + n * C.volume.secondaryWeight;

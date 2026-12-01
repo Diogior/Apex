@@ -7,6 +7,8 @@ import type { WorkoutRecord } from '@/features/session/logic';
 export type LogExercise = {
   exerciseId: string;
   name?: string;
+  /** Superset partner rows: the exercise they were nested under. */
+  pairedWith?: string;
   note?: string;
   feedback?: FeedbackEntry;
   sets: { type?: string; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean }[];

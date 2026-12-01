@@ -4,6 +4,7 @@ import { loggedVolume, weeklyVolumeStatus, type MuscleVolumeRow, type RecordLike
 import { useRebound } from '@/features/rebound/useRebound';
 import { useReboundGuide } from '@/features/rebound/useReboundGuide';
 import { useReboundStore } from '@/state/rebound';
+import { useSessionStore } from '@/state/session';
 import { usePlan, useProgramStore } from '@/state/program';
 import { useNow } from './useNow';
 
@@ -20,7 +21,8 @@ export function useVolume(records: RecordLike[]): MuscleVolumeRow[] {
   const startTs = useReboundStore((s) => s.doc?.startTs ?? null);
   const guideState = useReboundGuide(rebound?.protocol ?? null, startTs);
 
-  const logged = useMemo(() => loggedVolume(records, now, 7), [records, now]);
+  const countIntensifiers = useSessionStore((s) => s.countIntensifiers);
+  const logged = useMemo(() => loggedVolume(records, now, 7, { countIntensifiers }), [records, now, countIntensifiers]);
 
   return useMemo(() => {
     const phase = plan.settings.phase;

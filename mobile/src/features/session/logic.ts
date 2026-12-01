@@ -3,6 +3,8 @@
 // (src/domain/programs, docs/APEX_TRAINING_SPEC.md §4 and §8).
 // Weights are typed in the user's unit and stored in history as kg.
 import {
+  TRAINING_CONFIG,
+  defaultEntry,
   getExercise,
   e1rm,
   findPRs as domainPRs,
@@ -13,6 +15,7 @@ import {
   type PrescribedExercise,
   type PrescribedSet,
   type Reps,
+  type CustomEntry,
   type Series,
   type SetType,
   type TrainingDay,
@@ -23,8 +26,18 @@ export { e1rm };
 
 export type Unit = 'kg' | 'lbs';
 export type Field = 'reps' | 'weight';
-export type SetLog = { reps: string; weight: string; done: boolean };
-export type SessionSet = PrescribedSet & { log: SetLog };
+export type SetLog = { reps: string; weight: string; done: boolean; /** A warm-up the user chose not to do. */ skipped?: boolean };
+/** The second exercise of a superset row nested under a set. */
+export type Partner = { exerciseId: string; name: string; primary: string; equipmentType?: string };
+export type SessionSet = PrescribedSet & {
+  log: SetLog;
+  /** Added during the session (not in the workout's plan); can be removed until logged. */
+  added?: boolean;
+  /** Superset rows: the exercise this row is for. */
+  partner?: Partner;
+};
+/** What the logger shows on a set's badge, and the types that can be added on the fly. */
+export type SetLabel = 'WRM' | 'WRK' | 'SS' | 'DS' | 'RP' | 'BO';
 export type SessionExercise = {
   /** Stable id; slots change when series are rearranged. */
   uid: string;
@@ -72,6 +85,8 @@ export type Session = {
 export type HistorySet = { type: SetType; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean };
 export type HistoryExercise = {
   exerciseId: string;
+  /** Superset partner rows: the exercise they were nested under. */
+  pairedWith?: string;
   name: string;
   primary: string;
   role: SessionExercise['role'];
@@ -184,10 +199,13 @@ export function setOrder(s: Session): SetRef[] {
   return out;
 }
 
-/** Rows in the order they appear on screen (series, exercise, set). */
+/** Rows in the order they appear on screen (series, exercise, set), skipped warm-ups left out. */
 export function screenOrder(s: Session): SetRef[] {
-  return s.series.flatMap((series) => series.exercises.flatMap((ex) => ex.sets.map((_, i) => ({ uid: ex.uid, set: i }))));
+  return s.series.flatMap((series) => series.exercises.flatMap((ex) => ex.sets.flatMap((set, i) => (set.log.skipped ? [] : [{ uid: ex.uid, set: i }]))));
 }
+
+/** The performing order without skipped warm-ups (keeping `keep`, usually the cursor). */
+const liveOrder = (s: Session, keep: SetRef | null = null) => setOrder(s).filter((r) => !getSet(s, r)?.log.skipped || sameRef(r, keep));
 
 export const sameRef = (a: SetRef | null | undefined, b: SetRef | null | undefined) => !!a && !!b && a.uid === b.uid && a.set === b.set;
 
@@ -203,7 +221,9 @@ export function getSet(s: Session, ref: SetRef): SessionSet | undefined {
 export function totals(s: Session): { total: number; done: number } {
   let total = 0;
   let done = 0;
+  // Skipped warm-ups leave the count, so skipping never lowers completion.
   for (const series of s.series) for (const ex of series.exercises) for (const set of ex.sets) {
+    if (set.log.skipped) continue;
     total++;
     if (set.log.done) done++;
   }
@@ -212,7 +232,7 @@ export function totals(s: Session): { total: number; done: number } {
 
 /** 1-based position of the cursor in the performing order (for "Set X/Y"). */
 export function cursorPosition(s: Session): number {
-  const order = setOrder(s);
+  const order = liveOrder(s);
   const i = order.findIndex((r) => sameRef(r, s.cursor));
   return i === -1 ? order.length : i + 1;
 }
@@ -221,7 +241,10 @@ export function cursorPosition(s: Session): number {
 export function nextOpen(s: Session, after: SetRef | null): SetRef | null {
   const order = setOrder(s);
   const start = after ? order.findIndex((r) => sameRef(r, after)) + 1 : 0;
-  const open = (r: SetRef) => !getSet(s, r)?.log.done;
+  const open = (r: SetRef) => {
+    const log = getSet(s, r)?.log;
+    return !!log && !log.done && !log.skipped;
+  };
   return order.slice(start).find(open) ?? order.slice(0, start).find(open) ?? null;
 }
 
@@ -261,6 +284,7 @@ export function logSet(s: Session, ref: SetRef, now: number, opts: { autoRest?: 
   if (!set || needsReps(set)) return s;
   let next = mapSet(s, ref, (x) => ({
     ...x,
+    // Logging a skipped warm-up means it was done after all.
     log: { done: true, reps: x.log.reps || defaultReps(x.reps), weight: x.log.weight || opts.suggestedWeight || '' },
   }));
   const restMs = (opts.autoRest ?? true) ? set.restSec * 1000 : 0;
@@ -276,7 +300,7 @@ export function unlogSet(s: Session, ref: SetRef): Session {
 
 /** Previous/next control: step through the performing order, logged or not. */
 export function moveCursor(s: Session, delta: number): Session {
-  const order = setOrder(s);
+  const order = liveOrder(s, s.cursor);
   if (!order.length) return s;
   const i = Math.max(0, order.findIndex((r) => sameRef(r, s.cursor)));
   return { ...s, cursor: order[Math.min(order.length - 1, Math.max(0, i + delta))] };
@@ -361,6 +385,167 @@ export function reorderSeries(s: Session, order: number[]): Session {
   return { ...s, series };
 }
 
+// ── Changing sets on the fly ─────────────────────────────────────────────────
+
+/** The badge a set shows: warm-up, working, superset, drop set, rest-pause (incl. myo-reps), back-off. */
+export function setLabel(set: { type?: SetType | string; kind?: string }): SetLabel {
+  if (set.type === 'WRM' || set.kind === 'warmup') return 'WRM';
+  if (set.kind === 'superset') return 'SS';
+  if (set.type === 'DRP' || set.kind === 'dropSet') return 'DS';
+  if (set.type === 'RPS' || set.kind === 'restPause' || set.kind === 'myoRep') return 'RP';
+  if (set.kind === 'backOff') return 'BO';
+  return 'WRK';
+}
+
+const isWarm = (x: SessionSet) => x.type === 'WRM';
+const isNested = (x: SessionSet) => x.kind === 'superset';
+const isOwnWork = (x: SessionSet) => x.type === 'WRK' && !isNested(x);
+
+function lastIndex<T>(xs: T[], pred: (x: T) => boolean): number {
+  for (let i = xs.length - 1; i >= 0; i--) if (pred(xs[i])) return i;
+  return -1;
+}
+
+/** Just after set `i` and any superset rows nested under it. */
+function afterNested(sets: SessionSet[], i: number): number {
+  let j = i + 1;
+  while (j < sets.length && isNested(sets[j])) j++;
+  return j;
+}
+
+/**
+ * Where a new set goes: warm-ups after the last warm-up, working and back-off sets after the
+ * last working set, and supersets, drop sets and rest-pause under the last set logged, after
+ * any already queued there (before anything is logged: under the first working set / at the end).
+ */
+export function insertIndex(ex: SessionExercise, label: SetLabel): number {
+  const sets = ex.sets;
+  if (label === 'WRM') return lastIndex(sets, isWarm) + 1;
+  if (label === 'WRK' || label === 'BO') {
+    const last = lastIndex(sets, isOwnWork);
+    return last === -1 ? sets.length : afterNested(sets, last);
+  }
+  const logged = lastIndex(sets, (x) => x.log.done && !isWarm(x) && !isNested(x));
+  if (logged !== -1) {
+    // Also past sets already added after it and not yet done, so added sets queue up in order.
+    let j = afterNested(sets, logged);
+    while (j < sets.length && sets[j].added && !sets[j].log.done && !isOwnWork(sets[j])) j++;
+    return j;
+  }
+  if (label === 'SS') {
+    const first = sets.findIndex(isOwnWork);
+    if (first !== -1) return afterNested(sets, first);
+  }
+  return sets.length;
+}
+
+/** A partner exercise for a superset row, from the catalogue (built-in or custom). */
+export function partnerFor(exerciseId: string): Partner | null {
+  const cat = getExercise(exerciseId);
+  return cat ? { exerciseId: cat.id, name: cat.name, primary: cat.primary[0], equipmentType: cat.equipment } : null;
+}
+
+/** The prescription for a set added mid-session, copied from the sets around it. */
+export function newSet(ex: SessionExercise, label: SetLabel, at: number, partner?: Partner): SessionSet {
+  const sets = ex.sets;
+  const work = sets[lastIndex(sets, isOwnWork)];
+  const warm = sets[lastIndex(sets, isWarm)];
+  const above = sets[at - 1];
+  const rest = above && !isWarm(above) ? above.restSec : work?.restSec ?? 90;
+  const base = { log: { reps: '', weight: '', done: false }, added: true };
+  switch (label) {
+    case 'WRM':
+      // A step heavier than the warm-up before it.
+      return { ...base, type: 'WRM', kind: 'warmup', reps: warm?.reps ?? { min: 5, max: 5 }, loadPct: warm ? Math.min(0.9, (warm.loadPct ?? 0.5) + 0.1) : 0.5, restSec: warm?.restSec ?? 60, countsTowardVolume: false };
+    case 'WRK':
+      return { ...base, type: 'WRK', kind: 'working', reps: work?.reps ?? defaultEntry(ex.exerciseId).reps, rir: work?.rir, restSec: work?.restSec ?? 120, countsTowardVolume: true };
+    case 'BO':
+      return { ...base, type: 'WRK', kind: 'backOff', reps: work?.reps ?? defaultEntry(ex.exerciseId).reps, rir: work?.rir, loadPct: TRAINING_CONFIG.effort.backOffLoadPct, restSec: work?.restSec ?? 120, note: 'Back-off', countsTowardVolume: true };
+    case 'DS':
+      return { ...base, type: 'DRP', kind: 'dropSet', reps: 'AMRAP', rir: 0, loadPct: 1 - TRAINING_CONFIG.techniques.dropSet.loadDrop, restSec: rest, note: 'Drop the weight, then to failure', countsTowardVolume: false };
+    case 'RP':
+      return { ...base, type: 'RPS', kind: 'restPause', reps: 'AMRAP', rir: 0, restSec: rest, note: 'Same weight after a short pause, to failure', countsTowardVolume: false };
+    case 'SS': {
+      const range = partner ? getExercise(partner.exerciseId)?.repRange : undefined;
+      const reps = range ? { min: range[0], max: range[1] } : work?.reps ?? { min: 10, max: 15 };
+      return { ...base, type: 'WRK', kind: 'superset', reps, rir: above?.rir ?? work?.rir, restSec: rest, partner, countsTowardVolume: true };
+    }
+  }
+}
+
+/** The superset partner already used on this exercise, if any (new SS rows default to it). */
+export const currentPartner = (ex: SessionExercise): Partner | null => [...ex.sets].reverse().find((x) => x.partner)?.partner ?? null;
+
+/**
+ * Add a set to an exercise mid-session. Rows after it move down, so the cursor and the rest
+ * timer are re-pointed; the cursor then lands on the new set, ready to log.
+ */
+export function addSet(s: Session, uid: string, label: SetLabel, partner?: Partner): Session {
+  const ex = findExercise(s, uid);
+  if (!ex || (label === 'SS' && !partner)) return s;
+  const at = insertIndex(ex, label);
+  const set = newSet(ex, label, at, partner);
+  const next = mapExercise(s, uid, (e) => ({ ...e, sets: [...e.sets.slice(0, at), set, ...e.sets.slice(at)] }));
+  const shift = (r: SetRef) => (r.uid === uid && r.set >= at ? { ...r, set: r.set + 1 } : r);
+  return { ...next, cursor: { uid, set: at }, rest: s.rest ? { ...s.rest, after: shift(s.rest.after) } : null };
+}
+
+/** Remove a set added this session that hasn't been logged. Planned sets stay (warm-ups can be skipped). */
+export function removeSet(s: Session, ref: SetRef): Session {
+  const set = getSet(s, ref);
+  if (!set?.added || set.log.done) return s;
+  const next = mapExercise(s, ref.uid, (e) => ({ ...e, sets: e.sets.filter((_, i) => i !== ref.set) }));
+  const shift = (r: SetRef) => (r.uid === ref.uid && r.set > ref.set ? { ...r, set: r.set - 1 } : r);
+  const restGone = sameRef(s.rest?.after, ref);
+  const rest = restGone || !s.rest ? null : { ...s.rest, after: shift(s.rest.after) };
+  const out = { ...next, rest, restPausedLeft: restGone ? null : s.restPausedLeft };
+  if (!sameRef(s.cursor, ref)) return { ...out, cursor: s.cursor ? shift(s.cursor) : null };
+  return { ...out, cursor: nextOpen(out, ref.set > 0 ? { uid: ref.uid, set: ref.set - 1 } : null) };
+}
+
+/** Skip a warm-up set, or bring a skipped one back. Skipped sets aren't saved and don't count against completion. */
+export function toggleSkip(s: Session, ref: SetRef): Session {
+  const set = getSet(s, ref);
+  if (!set || set.type !== 'WRM' || set.log.done) return s;
+  const skipped = !set.log.skipped;
+  const next = mapSet(s, ref, (x) => ({ ...x, log: { ...x.log, skipped } }));
+  if (skipped && sameRef(s.cursor, ref)) return { ...next, cursor: nextOpen(next, ref) };
+  return next;
+}
+
+/** True once the session differs from the workout it started from (sets added or skipped, exercises swapped). */
+export function isModified(s: Session): boolean {
+  return s.series.some((series) => series.exercises.some((ex) => !!ex.swappedFrom || ex.sets.some((x) => x.added || x.log.skipped)));
+}
+
+/** A custom-workout entry's reps from a run of sets: the first set with a range or hold, else the exercise's default. */
+function entryReps(exerciseId: string, sets: SessionSet[]): CustomEntry['reps'] {
+  const r = sets.find((x) => x.reps !== 'AMRAP')?.reps;
+  return r && r !== 'AMRAP' ? r : defaultEntry(exerciseId).reps;
+}
+
+/**
+ * Today's version of the workout as a custom workout: each exercise keeps its sets (skipped
+ * warm-ups and warm-ups themselves left out; they're rebuilt each session), and a superset
+ * partner joins its exercise's series (up to three per series, as the builder allows).
+ */
+export function toCustomWorkout(s: Session): { title: string; series: { exercises: CustomEntry[] }[] } {
+  const series: { exercises: CustomEntry[] }[] = [];
+  for (const group of s.series) {
+    const entries: CustomEntry[] = [];
+    for (const ex of group.exercises) {
+      const live = ex.sets.filter((x) => !x.log.skipped && !isWarm(x));
+      const own = live.filter((x) => !x.partner);
+      if (own.length) entries.push({ exerciseId: ex.exerciseId, sets: own.length, reps: entryReps(ex.exerciseId, own) });
+      const partners = new Map<string, SessionSet[]>();
+      for (const x of live) if (x.partner) partners.set(x.partner.exerciseId, [...(partners.get(x.partner.exerciseId) ?? []), x]);
+      for (const [id, rows] of partners) entries.push({ exerciseId: id, sets: rows.length, reps: entryReps(id, rows) });
+    }
+    for (let i = 0; i < entries.length; i += 3) series.push({ exercises: entries.slice(i, i + 3) });
+  }
+  return { title: s.title, series };
+}
+
 // ── Units and loads ──────────────────────────────────────────────────────────
 
 export const toKg = (w: number, unit: Unit) => (unit === 'kg' ? w : w / LB_PER_KG);
@@ -439,10 +624,54 @@ export function suggestWeight(ex: SessionExercise, setIndex: number, history: Wo
   return formatWeight(target);
 }
 
+/**
+ * Weight to pre-fill a set. Superset rows use the partner's last top weight. Sets added today
+ * follow the set just done (a drop set 30% lighter, a back-off at 75% of the working set);
+ * everything else comes from last time (`suggestWeight`).
+ */
+export function suggestFor(ex: SessionExercise, setIndex: number, history: WorkoutRecord[], unit: Unit, phase: TrainingPhase = 'maintain'): string | null {
+  const set = ex.sets[setIndex];
+  if (!set) return null;
+  if (set.partner) {
+    const last = exerciseHistory(history, set.partner.exerciseId, 1)[0];
+    const top = last ? Math.max(0, ...working(last.sets).map((x) => x.weightKg)) : 0;
+    return top ? formatWeight(half(fromKg(top, unit))) : null;
+  }
+  const pct = set.loadPct ?? 1;
+  if (set.added && !isWarm(set)) {
+    // Back-offs scale from the heaviest set, not from an earlier back-off.
+    const from = (x: SessionSet) => !x.partner && !isWarm(x) && (set.kind !== 'backOff' || x.kind !== 'backOff');
+    for (let j = setIndex - 1; j >= 0; j--) {
+      const x = ex.sets[j];
+      const w = Number(x.log.weight);
+      if (from(x) && w > 0) return formatWeight(pct < 1 ? roundLoad(w * pct, unit) : w);
+    }
+  }
+  const planned = suggestWeight(ex, setIndex, history, unit, phase);
+  if (planned && set.added && !isWarm(set) && pct < 1) return formatWeight(roundLoad(Number(planned) * pct, unit));
+  return planned;
+}
+
+const toHistorySet = (x: SessionSet, unit: Unit): HistorySet => ({
+  type: x.type,
+  kind: x.kind,
+  reps: Number(x.log.reps),
+  weightKg: Math.round(toKg(Number(x.log.weight) || 0, unit) * 100) / 100,
+  // COACH DECISION: every logged set meets the standard until the logger gets a toggle.
+  techniqueStandard: true,
+});
+
+/**
+ * The finished workout for history. Superset rows are saved under their own exercise (so their
+ * volume goes to the partner's muscles), right after the exercise they were nested under; an
+ * exercise that appears twice is merged into one entry.
+ */
 export function toRecord(s: Session, now: number, effort: number | null, unit: Unit): WorkoutRecord {
-  const exercises = s.series.flatMap((series) =>
-    series.exercises
-      .map((ex) => ({
+  const list: HistoryExercise[] = [];
+  for (const series of s.series) {
+    for (const ex of series.exercises) {
+      const logged = ex.sets.filter((x) => x.log.done && Number(x.log.reps) > 0);
+      list.push({
         exerciseId: ex.exerciseId,
         name: ex.name,
         primary: ex.primary,
@@ -450,19 +679,35 @@ export function toRecord(s: Session, now: number, effort: number | null, unit: U
         equipmentType: ex.equipmentType,
         note: ex.note || undefined,
         feedback: ex.feedback,
-        sets: ex.sets
-          .filter((x) => x.log.done && Number(x.log.reps) > 0)
-          .map((x) => ({
-            type: x.type,
-            kind: x.kind,
-            reps: Number(x.log.reps),
-            weightKg: Math.round(toKg(Number(x.log.weight) || 0, unit) * 100) / 100,
-            // COACH DECISION: every logged set meets the standard until the logger gets a toggle.
-            techniqueStandard: true,
-          })),
-      }))
-      .filter((ex) => ex.sets.length > 0),
-  );
+        sets: logged.filter((x) => !x.partner).map((x) => toHistorySet(x, unit)),
+      });
+      const partners = new Map<string, { partner: Partner; sets: HistorySet[] }>();
+      for (const x of logged) {
+        if (!x.partner) continue;
+        const entry = partners.get(x.partner.exerciseId) ?? { partner: x.partner, sets: [] };
+        entry.sets.push(toHistorySet(x, unit));
+        partners.set(x.partner.exerciseId, entry);
+      }
+      for (const { partner, sets } of partners.values()) {
+        list.push({
+          exerciseId: partner.exerciseId,
+          name: partner.name,
+          primary: partner.primary,
+          role: getExercise(partner.exerciseId)?.isCompound ? 'compound' : 'isolation',
+          equipmentType: partner.equipmentType,
+          pairedWith: ex.exerciseId,
+          sets,
+        });
+      }
+    }
+  }
+  const exercises: HistoryExercise[] = [];
+  for (const ex of list) {
+    if (!ex.sets.length) continue;
+    const have = exercises.find((e) => e.exerciseId === ex.exerciseId);
+    if (have) have.sets = [...have.sets, ...ex.sets];
+    else exercises.push(ex);
+  }
   return { id: `w${now}`, ref: s.id, ts: now, title: s.title, context: s.context, durationSec: elapsedSec(s, now), effort, exercises };
 }
 

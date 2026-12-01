@@ -25,7 +25,8 @@ function Row({ e, onPress }: { e: CatalogExercise; onPress: () => void }) {
   );
 }
 
-function PickerBody({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
+/** The picker's contents, for use inside another sheet (opening a second sheet while one is closing freezes iOS). */
+export function PickerBody({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
   const { c } = useTheme();
   const mine = useCustomStore((s) => s.exercises);
   const [query, setQuery] = useState('');

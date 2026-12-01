@@ -23,7 +23,11 @@ export type SetKind =
   | 'myoRepMatch'
   | 'dropSet'
   | 'lengthenedPartial'
-  | 'integratedPartial';
+  | 'integratedPartial'
+  /** Added in the logger: same weight after a short pause, to failure. */
+  | 'restPause'
+  /** Added in the logger: a second exercise nested under a set. */
+  | 'superset';
 export type Reps = { min: number; max: number } | { seconds: number } | 'AMRAP';
 export type PrescribedSet = {
   type: SetType;
@@ -199,6 +203,12 @@ export const EXERCISES = engine.EXERCISES as Record<string, CatalogExercise>;
 export const EXERCISE_LIST = engine.EXERCISE_LIST as CatalogExercise[];
 /** A built-in or custom exercise by id. Use this wherever a logged exercise id is looked up. */
 export const getExercise = engine.getExercise as (id: string) => CatalogExercise | undefined;
+/** The few training-config numbers the logger reads when adding sets on the fly. */
+export const TRAINING_CONFIG = engine.TRAINING_CONFIG as {
+  effort: { backOffLoadPct: number };
+  rest: { myoRep: number; dropSet: number };
+  techniques: { dropSet: { loadDrop: number } };
+};
 /** The built-in catalogue followed by your own exercises. */
 export const allExercises = engine.allExercises as () => CatalogExercise[];
 export const setCustomExercises = engine.setCustomExercises as (list: CatalogExercise[]) => void;
@@ -733,5 +743,5 @@ export const trackWeight = reboundEngine.trackWeight as (guide: ReboundGuide, no
 export type VolumeStatus = 'none' | 'under' | 'over' | 'ok';
 export type MuscleVolumeRow = { muscle: string; label: string; sets: number; target: number; lo: number; hi: number; status: VolumeStatus };
 export const volumeRange = prog.volumeRange as (muscle: string, phase: TrainingPhase) => [number, number];
-export const loggedVolume = prog.loggedVolume as (records: RecordLike[], now: number, windowDays?: number) => Record<string, number>;
+export const loggedVolume = prog.loggedVolume as (records: RecordLike[], now: number, windowDays?: number, opts?: { countIntensifiers?: boolean }) => Record<string, number>;
 export const weeklyVolumeStatus = prog.weeklyVolumeStatus as (a: { logged: Record<string, number>; targets: Record<string, number>; phase: TrainingPhase }) => MuscleVolumeRow[];

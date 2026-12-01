@@ -6,6 +6,12 @@ const LB_PER_KG = 2.20462;
 /** A set that counts: not a warm-up, with reps. */
 export const isWorkingSet = (s) => s && s.type !== 'WRM' && Number(s.reps) > 0;
 
+/**
+ * Drop sets, rest-pause and myo-rep mini-sets. The plan's volume targets don't count them
+ * (countsTowardVolume: false), so weekly volume leaves them out unless the user opts in.
+ */
+export const isIntensifier = (s) => !!s && (s.type === 'DRP' || s.type === 'RPS' || s.kind === 'dropSet' || s.kind === 'restPause' || s.kind === 'myoRep');
+
 export function totalSets(records) {
   return records.reduce((n, r) => n + r.exercises.reduce((m, ex) => m + ex.sets.filter(isWorkingSet).length, 0), 0);
 }

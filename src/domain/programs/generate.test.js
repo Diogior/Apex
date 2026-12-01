@@ -278,6 +278,10 @@ describe("progression", () => {
     expect(nextTarget(ex, [{ reps: 12, load: 60 }, { reps: 10, load: 60 }])?.kind).toBe("reps");
     expect(nextTarget(ex, [{ reps: 12, load: 60 }, { reps: 6, load: 60 }])?.kind).toBe("hold");
   });
+  it("ignores rest-pause and drop sets when setting the next target", () => {
+    const sets = [{ reps: 12, load: 60 }, { reps: 12, load: 60 }, { type: "RPS", kind: "restPause", reps: 4, load: 60 }, { type: "DRP", kind: "dropSet", reps: 8, load: 42.5 }];
+    expect(nextTarget(ex, sets)).toMatchObject({ kind: "up", load: 62.5 });
+  });
   it("fixed rep target below 8", () => {
     const strength = { ...ex, repRange: [5, 5] };
     expect(nextTarget(strength, [{ reps: 5, load: 100 }])?.kind).toBe("up");
