@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Dimensions, Pressable, ScrollView, Switch, TextInput, View, type TextStyle } from 'react-native';
 
-import { QUICK_PORTIONS, addDays, entryMacros, type NutritionEntry, type QuickPortion } from '@/domain';
+import { QUICK_PORTIONS, addDays, entryMacros, removeEntryItem, setEntryItemGrams, type MealName, type NutritionEntry, type QuickPortion } from '@/domain';
 import type { DayType, MacroView, NutritionPrefs } from '@/state/nutrition';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Chip, haptics, Icon, NumberPad, Sheet, Text } from '@/ui';
+import { MacroLegend, MacroSplitBar } from './EntryCard';
 import { MACRO_VIEWS } from './MacroViews';
 import { hourLabel } from './Timeline';
 
@@ -223,10 +224,81 @@ export function CopyFoodsSheet({ visible, onClose, candidates, targetDate, onCop
   );
 }
 
-export function EntrySheet({ entry, onClose, onServings, onDelete, onSaveFood, onSaveMeal }: { entry: NutritionEntry | null; onClose: () => void; onServings: (n: number) => void; onDelete: () => void; onSaveFood?: () => void; onSaveMeal?: () => void }) {
+/** An hour of the day with earlier and later buttons. */
+export function HourStepper({ hour, onChange }: { hour: number; onChange: (h: number) => void }) {
+  const { c } = useTheme();
+  const btn = (icon: 'minus' | 'plus', delta: number) => {
+    const off = icon === 'minus' ? hour <= 0 : hour >= 23;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={icon === 'minus' ? 'An hour earlier' : 'An hour later'}
+        accessibilityState={{ disabled: off }}
+        disabled={off}
+        hitSlop={6}
+        onPress={() => {
+          haptics.select();
+          onChange(hour + delta);
+        }}
+        style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.35 : 1 }}>
+        <Icon name={icon} size={16} color={c.textPrimary} />
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      {btn('minus', -1)}
+      <Text variant="bodyStrong" style={{ minWidth: 56, textAlign: 'center' }} accessibilityLabel={`Time ${hourLabel(hour)}`}>
+        {hourLabel(hour)}
+      </Text>
+      {btn('plus', 1)}
+    </View>
+  );
+}
+
+/** A text field that keeps its own text while typing and hands the value over when editing ends. */
+function CommitField({ value, label, numeric, onCommit, style }: { value: string; label: string; numeric?: boolean; onCommit: (v: string) => boolean; style?: TextStyle }) {
+  const { c } = useTheme();
+  const [text, setText] = useState(value);
+  return (
+    <TextInput
+      accessibilityLabel={label}
+      value={text}
+      onChangeText={(v) => setText(numeric ? v.replace(/\D/g, '') : v)}
+      onEndEditing={() => {
+        // A rejected value (empty, zero) goes back to what it was.
+        if (!onCommit(text.trim())) setText(value);
+      }}
+      keyboardType={numeric ? 'number-pad' : 'default'}
+      returnKeyType="done"
+      maxLength={numeric ? 4 : 60}
+      selectTextOnFocus={numeric}
+      style={[{ color: c.textPrimary, backgroundColor: c.surface2, borderRadius: radius.chip, fontFamily: 'Satoshi-Medium', fontSize: 15 }, style]}
+    />
+  );
+}
+
+const MEALS: MealName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+
+/** Everything about a logged entry, editable in place: name, time, meal, servings and each food's weight. */
+export function EntrySheet({
+  entry,
+  onClose,
+  onChange,
+  onDelete,
+  onSaveFood,
+  onSaveMeal,
+}: {
+  entry: NutritionEntry | null;
+  onClose: () => void;
+  onChange: (next: Partial<NutritionEntry>) => void;
+  onDelete: () => void;
+  onSaveFood?: () => void;
+  onSaveMeal?: () => void;
+}) {
   const { c } = useTheme();
   const m = entry ? entryMacros(entry) : null;
-  const step = (d: number) => entry && onServings(Math.max(0.25, Math.round((entry.servings + d) * 4) / 4));
+  const step = (d: number) => entry && onChange({ servings: Math.max(0.25, Math.round((entry.servings + d) * 4) / 4) });
   const roundBtn = (icon: 'minus' | 'plus', d: number) => (
     <Pressable
       accessibilityRole="button"
@@ -235,36 +307,137 @@ export function EntrySheet({ entry, onClose, onServings, onDelete, onSaveFood, o
         haptics.select();
         step(d);
       }}
-      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={18} color={c.textPrimary} />
+      style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={16} color={c.textPrimary} />
     </Pressable>
   );
+  const setMeal = (meal: MealName) => {
+    if (!entry) return;
+    haptics.select();
+    // An entry still named after its meal follows the new meal.
+    onChange(entry.name === entry.meal ? { meal, name: meal } : { meal });
+  };
+  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const };
   return (
-    <Sheet visible={!!entry} onClose={onClose} title={entry?.name ?? ''}>
+    <Sheet visible={!!entry} onClose={onClose} title="Edit entry">
       {entry && m ? (
-        <View style={{ gap: space.lg }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text variant="bodyStrong">Servings</Text>
+        <ScrollView
+          style={{ maxHeight: Dimensions.get('window').height * 0.72 }}
+          contentContainerStyle={{ gap: space.lg, paddingBottom: space.sm }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={{ backgroundColor: c.surface2, borderRadius: radius.card, padding: space.md, gap: space.md }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <Text variant="stat">{m.kcal}</Text>
+              <Text variant="caption" tone="secondary">
+                kcal
+              </Text>
+            </View>
+            <MacroSplitBar m={m} />
+            <MacroLegend m={m} />
+          </View>
+
+          <View style={{ gap: space.sm }}>
+            <Text variant="label" tone="secondary">
+              Name
+            </Text>
+            <CommitField
+              key={`name-${entry.id}-${entry.name}`}
+              label="Entry name"
+              value={entry.name}
+              onCommit={(v) => {
+                if (!v) return false;
+                if (v !== entry.name) onChange({ name: v });
+                return true;
+              }}
+              style={{ height: 44, paddingHorizontal: space.md }}
+            />
+          </View>
+
+          <View style={{ gap: space.md }}>
+            <View style={row}>
+              <Text variant="label" tone="secondary">
+                Time
+              </Text>
+              <HourStepper hour={entry.hour} onChange={(hour) => onChange({ hour })} />
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+              {MEALS.map((meal) => (
+                <Chip key={meal} label={meal} selected={entry.meal === meal} onPress={() => setMeal(meal)} />
+              ))}
+            </View>
+          </View>
+
+          <View style={row}>
+            <Text variant="label" tone="secondary">
+              Servings
+            </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
               {roundBtn('minus', -0.25)}
-              <Text variant="stat" style={{ minWidth: 56, textAlign: 'center' }}>
+              <Text variant="bodyStrong" style={{ minWidth: 56, textAlign: 'center' }}>
                 {entry.servings}
               </Text>
               {roundBtn('plus', 0.25)}
             </View>
           </View>
-          <Text variant="body" tone="secondary">
-            {m.kcal} kcal · P {m.p}g · C {m.c}g · F {m.f}g · {hourLabel(entry.hour)}
-          </Text>
+
           {entry.items?.length ? (
-            <View style={{ gap: 4 }}>
-              {entry.items.map((it, i) => (
-                <Text key={i} variant="caption" tone="secondary">
-                  {it.food} · {it.qty_g} g · {it.kcal} kcal
-                </Text>
+            <View style={{ gap: space.sm }}>
+              <Text variant="label" tone="secondary">
+                {entry.servings !== 1 ? 'Foods · per serving' : 'Foods'}
+              </Text>
+              {entry.items.map((it, i, all) => (
+                <View
+                  key={`${i}-${it.food}`}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface2, borderRadius: radius.chip, paddingLeft: space.md, paddingVertical: 6, paddingRight: 6 }}>
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text variant="bodyStrong" numberOfLines={1}>
+                      {it.food}
+                    </Text>
+                    <Text variant="caption" tone="secondary">
+                      {Math.round(it.kcal)} kcal
+                    </Text>
+                  </View>
+                  {it.qty_g > 0 ? (
+                    <>
+                      <CommitField
+                        key={`g-${i}-${it.qty_g}`}
+                        label={`Grams of ${it.food}`}
+                        numeric
+                        value={String(it.qty_g)}
+                        onCommit={(v) => {
+                          const g = Number(v);
+                          if (!(g > 0)) return false;
+                          const next = setEntryItemGrams(entry, i, g);
+                          if (next !== entry) onChange({ items: next.items, per: next.per });
+                          return true;
+                        }}
+                        style={{ width: 60, height: 38, textAlign: 'center', backgroundColor: c.surface }}
+                      />
+                      <Text variant="caption" tone="secondary">
+                        g
+                      </Text>
+                    </>
+                  ) : null}
+                  {all.length > 1 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${it.food}`}
+                      hitSlop={6}
+                      onPress={() => {
+                        haptics.tap();
+                        const next = removeEntryItem(entry, i);
+                        onChange({ items: next.items, per: next.per });
+                      }}
+                      style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="close" size={14} color={c.textSecondary} />
+                    </Pressable>
+                  ) : null}
+                </View>
               ))}
             </View>
           ) : null}
+
           {entry.notes ? (
             <Text variant="caption" tone="muted">
               {entry.notes}
@@ -280,7 +453,7 @@ export function EntrySheet({ entry, onClose, onServings, onDelete, onSaveFood, o
             <Button label="Delete" variant="secondary" icon="trash" size="md" full onPress={onDelete} style={{ flex: 1 }} />
             <Button label="Done" size="md" full onPress={onClose} style={{ flex: 1 }} />
           </View>
-        </View>
+        </ScrollView>
       ) : null}
     </Sheet>
   );

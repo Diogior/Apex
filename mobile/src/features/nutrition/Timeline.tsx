@@ -1,9 +1,10 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { byHour, entryMacros, type NutritionEntry, type PlanMeal } from '@/domain';
+import { byHour, sumMacros, type NutritionEntry, type PlanMeal } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { haptics, Icon, Text } from '@/ui';
+import { HourCard, PlannedCard } from './EntryCard';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -45,75 +46,7 @@ export function WeekStrip({ days, selected, today, logged, onSelect }: { days: s
   );
 }
 
-function EntryRow({ e, onPress }: { e: NutritionEntry; onPress: () => void }) {
-  const { c } = useTheme();
-  const m = entryMacros(e);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${e.name}, ${m.kcal} calories. Tap to edit.`}
-      onPress={() => {
-        haptics.tap();
-        onPress();
-      }}
-      style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: radius.card, padding: space.md, gap: 4, opacity: pressed ? 0.85 : 1 })}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}>
-        <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
-          {e.name}
-          {e.servings !== 1 ? ` × ${e.servings}` : ''}
-        </Text>
-        <Text variant="bodyStrong">{m.kcal} kcal</Text>
-      </View>
-      <View style={{ flexDirection: 'row', gap: space.md }}>
-        <Text variant="caption" color={c.accentPurple}>
-          P {m.p}g
-        </Text>
-        <Text variant="caption" color={c.accentGreen}>
-          C {m.c}g
-        </Text>
-        <Text variant="caption" color={c.accentYellow}>
-          F {m.f}g
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
-/** A planned meal that hasn't been eaten: faded with a dashed edge. Tap to log it. */
-function PlannedRow({ meal, onPress }: { meal: PlanMeal; onPress: () => void }) {
-  const { c } = useTheme();
-  const t = meal.totals;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Planned ${meal.title}, ${t.kcal} calories. Tap to log.`}
-      onPress={() => {
-        haptics.tap();
-        onPress();
-      }}
-      style={({ pressed }) => ({ borderWidth: 1, borderStyle: 'dashed', borderColor: c.textMuted, borderRadius: radius.card, padding: space.md, gap: 4, opacity: pressed ? 0.8 : 0.62 })}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md }}>
-        <View style={{ flex: 1, gap: 1 }}>
-          <Text variant="label" tone="muted">
-            Planned
-          </Text>
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {meal.title}
-          </Text>
-        </View>
-        <Text variant="bodyStrong">{t.kcal} kcal</Text>
-      </View>
-      <Text variant="caption" tone="secondary" numberOfLines={2}>
-        {meal.items.map((i) => `${i.name} ${i.label}`).join(' · ')}
-      </Text>
-      <Text variant="caption" tone="muted">
-        P {Math.round(t.p)}g · C {Math.round(t.c)}g · F {Math.round(t.f)}g
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Hourly timeline: a row per visible hour with a + button, that hour's entries, and any planned meals still to eat. */
+/** Hourly timeline: a header per visible hour (time, a + button), then that hour's foods and any planned meals still to eat. */
 export function Timeline({
   entries,
   hours,
@@ -132,36 +65,41 @@ export function Timeline({
   const { c } = useTheme();
   const grouped = byHour(entries);
   return (
-    <View style={{ gap: space.sm }}>
-      {hours.map((h) => (
-        <View key={h} style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
-          <Text variant="caption" tone="secondary" style={{ width: 44, paddingTop: 10 }}>
-            {hourLabel(h)}
-          </Text>
-          <View style={{ flex: 1, gap: space.sm }}>
-            {(grouped[h] ?? []).map((e) => (
-              <EntryRow key={e.id} e={e} onPress={() => onEntry(e)} />
+    <View style={{ gap: space.md }}>
+      {hours.map((h) => {
+        const list = grouped[h] ?? [];
+        const plans = planned.filter((m) => m.hour === h);
+        return (
+          <View key={h} style={{ gap: space.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+              <Text variant="label" tone={list.length ? 'primary' : 'secondary'} style={{ minWidth: 44 }}>
+                {hourLabel(h)}
+              </Text>
+              <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.border }} />
+              {list.length ? (
+                <Text variant="caption" tone="secondary" style={{ fontVariant: ['tabular-nums'] }} accessibilityLabel={`${sumMacros(list).kcal} calories at ${hourLabel(h)}`}>
+                  {sumMacros(list).kcal.toLocaleString('en-US')} kcal
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Add food at ${hourLabel(h)}`}
+                onPress={() => {
+                  haptics.tap();
+                  onAdd(h);
+                }}
+                hitSlop={8}
+                style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="plus" size={13} color={c.textPrimary} />
+              </Pressable>
+            </View>
+            {list.length ? <HourCard entries={list} onEntry={onEntry} /> : null}
+            {plans.map((m) => (
+              <PlannedCard key={m.key} meal={m} onPress={() => onPlanned?.(m)} />
             ))}
-            {planned
-              .filter((m) => m.hour === h)
-              .map((m) => (
-                <PlannedRow key={m.key} meal={m} onPress={() => onPlanned?.(m)} />
-              ))}
-            {!grouped[h] && !planned.some((m) => m.hour === h) ? <View style={{ height: 1, backgroundColor: c.border, marginTop: 20 }} /> : null}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Add food at ${hourLabel(h)}`}
-            onPress={() => {
-              haptics.tap();
-              onAdd(h);
-            }}
-            hitSlop={6}
-            style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="plus" size={16} color={c.textPrimary} />
-          </Pressable>
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }

@@ -8,7 +8,7 @@ import { BodyFatField } from '@/features/plan/BodyFatField';
 import { useScans } from '@/state/physique';
 import { useProfileStore } from '@/state/profile';
 import { space } from '@/theme/tokens';
-import { Button, Card, Sheet, Text, haptics } from '@/ui';
+import { Button, Card, CardTitle, Pill, Sheet, Text, haptics } from '@/ui';
 
 const scanDate = (ts: number) => new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
@@ -21,26 +21,32 @@ export function PhysiqueCard() {
   return (
     <>
       <Card style={{ gap: space.md }}>
-        <Text variant="label" tone="secondary">
-          Physique
-        </Text>
+        <CardTitle title="Physique" right={last ? `Scanned ${scanDate(last.ts)}` : undefined} />
         {last ? (
-          <View style={{ gap: 4 }}>
-            <Text variant="heading">
-              {last.bodyFatPct}% body fat · {CATEGORY_LABEL[last.category]}
-            </Text>
-            <Text variant="caption" tone="secondary">
-              Scanned {scanDate(last.ts)}
-              {last.strengths.length ? ` · strong: ${last.strengths.join(', ')}` : ''}
-              {last.lagging.length ? ` · lagging: ${last.lagging.join(', ')}` : ''}
-            </Text>
+          <View style={{ gap: space.md }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.sm }}>
+              <Text variant="stat">{last.bodyFatPct}%</Text>
+              <Text variant="bodyStrong" tone="secondary">
+                body fat · {CATEGORY_LABEL[last.category]}
+              </Text>
+            </View>
+            {last.strengths.length || last.lagging.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {last.strengths.map((s) => (
+                  <Pill key={`s-${s}`} label={s} tint="green" icon="arrowUp" />
+                ))}
+                {last.lagging.map((s) => (
+                  <Pill key={`l-${s}`} label={s} tint="yellow" icon="arrowDown" />
+                ))}
+              </View>
+            ) : null}
           </View>
         ) : (
           <Text variant="body" tone="secondary">
             Three photos, one reading: your body fat, where you’re strong and where you’re lagging.
           </Text>
         )}
-        <Text variant="caption" tone="muted" accessibilityLabel={bf !== null ? `Your plan uses ${bf} percent body fat` : 'Your plan uses an estimated body fat'}>
+        <Text variant="caption" tone="secondary" accessibilityLabel={bf !== null ? `Your plan uses ${bf} percent body fat` : 'Your plan uses an estimated body fat'}>
           Your plan uses {bf !== null ? `${bf}% body fat` : 'an estimated body fat'}.
         </Text>
         <View style={{ flexDirection: 'row', gap: space.sm }}>

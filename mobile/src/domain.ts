@@ -334,6 +334,10 @@ export const progress = nutrition.progress as (eaten: Macros, goal: Macros) => P
 export const byHour = nutrition.byHour as (entries: NutritionEntry[]) => Record<number, NutritionEntry[]>;
 export const visibleHours = nutrition.visibleHours as (entries: { hour: number }[], range?: { from?: number; to?: number; hideEmpty?: boolean }) => number[];
 export const entryFromParsed = nutrition.entryFromParsed as (parsed: ParsedMeal, ctx: EntryCtx) => NutritionEntry;
+export const setEntryItemGrams = nutrition.setEntryItemGrams as (e: NutritionEntry, index: number, grams: number) => NutritionEntry;
+export const removeEntryItem = nutrition.removeEntryItem as (e: NutritionEntry, index: number) => NutritionEntry;
+export const nameFromItems = nutrition.nameFromItems as (items: { food: string }[] | undefined, fallback?: string) => string;
+export const macroSplit = nutrition.macroSplit as (m: { p?: number; c?: number; f?: number }) => { p: number; c: number; f: number };
 export const quickEntry = nutrition.quickEntry as (m: Partial<Macros> & { kcal: number }, ctx: { date: string; hour: number; name?: string; now?: number; id?: string }) => NutritionEntry;
 export const parseLocalFallback = nutrition.parseLocalFallback as (raw: string) => ParsedMeal;
 export const parseAIJson = nutrition.parseAIJson as (text: string) => ParsedMeal | null;

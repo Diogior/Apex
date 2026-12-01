@@ -98,7 +98,7 @@ export default function Nutrition() {
   const { c } = useTheme();
   const [date, setDate] = useState(today());
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [editing, setEditing] = useState<NutritionEntry | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   // A planned meal open in its sheet, and the swap list opened from it (the sheet comes back when the list closes).
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [swap, setSwap] = useState<SwapTarget | null>(null);
@@ -110,6 +110,8 @@ export default function Nutrition() {
   const setDayType = useNutritionStore((s) => s.setDayType);
   const allEntries = useNutritionStore((s) => s.entries);
   const uid = useAuthStore((s) => s.uid);
+  // The entry open in the edit sheet, read live so each change shows straight away.
+  const editing = editingId ? (allEntries[editingId] ?? null) : null;
 
   // Bring the viewed month in from the cloud when browsing past weeks.
   useEffect(() => {
@@ -180,7 +182,7 @@ export default function Nutrition() {
 
   const deleteEntry = (e: NutritionEntry) => {
     const removed = useNutritionStore.getState().remove(e.id);
-    setEditing(null);
+    setEditingId(null);
     if (removed) useToast.getState().show({ text: `Deleted ${removed.name}`, undo: () => useNutritionStore.getState().restore(removed) });
   };
 
@@ -248,7 +250,7 @@ export default function Nutrition() {
           <View style={{ width: space.lg - space.sm }} />
         </ScrollView>
 
-        <Timeline entries={day.entries} hours={hours} planned={plan.pending} onAdd={(h) => openLog(h)} onEntry={setEditing} onPlanned={(m) => setOpenKey(m.key)} />
+        <Timeline entries={day.entries} hours={hours} planned={plan.pending} onAdd={(h) => openLog(h)} onEntry={(e) => setEditingId(e.id)} onPlanned={(m) => setOpenKey(m.key)} />
       </Screen>
 
       <Toast />
@@ -289,12 +291,8 @@ export default function Nutrition() {
       ) : null}
       <EntrySheet
         entry={editing}
-        onClose={() => setEditing(null)}
-        onServings={(n) => {
-          if (!editing) return;
-          useNutritionStore.getState().update(editing.id, { servings: n });
-          setEditing({ ...editing, servings: n });
-        }}
+        onClose={() => setEditingId(null)}
+        onChange={(patch) => editing && useNutritionStore.getState().update(editing.id, patch)}
         onDelete={() => editing && deleteEntry(editing)}
         onSaveFood={() => {
           if (!editing) return;

@@ -1,16 +1,19 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { ActivityIndicator, Image, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, TextInput, View } from 'react-native';
 
 import { apiConfigured, chatFailure } from '@/data/apiChat';
-import { QUICK_PORTIONS, entryFromParsed, rescaleItem, sumItems, type MealName, type NutritionEntry, type ParsedItem, type ParsedMeal } from '@/domain';
+import { QUICK_PORTIONS, entryFromParsed, nameFromItems, rescaleItem, sumItems, type MealName, type NutritionEntry, type ParsedItem, type ParsedMeal } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Badge, Button, Card, Chip, Text } from '@/ui';
+import { Badge, Button, Chip, haptics, Icon, Text } from '@/ui';
+import { MacroLegend, MacroSplitBar } from './EntryCard';
 import { parsePhoto, parseText } from './aiLog';
 
-const MEALS: MealName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+export const MEALS: MealName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 type Step = 'input' | 'working' | 'review';
+/** A food the AI found, as it came back, and the grams typed for it. Scaling from the original keeps a cleared field from losing the food's macros. */
+type Row = { base: ParsedItem; grams: string };
 
 /** The default meal for an hour of the day, so most logs need no tap. */
 export function mealForHour(h: number): MealName {
@@ -22,11 +25,16 @@ export function mealForHour(h: number): MealName {
 
 export function AiLogTab({ date, hour, onSave }: { date: string; hour: number; onSave: (e: NutritionEntry) => void }) {
   const { c } = useTheme();
-  const [meal, setMeal] = useState<MealName>(mealForHour(hour));
+  // The meal follows the time until it's picked by hand.
+  const [mealPick, setMealPick] = useState<MealName | null>(null);
+  const meal = mealPick ?? mealForHour(hour);
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('input');
   const [parsed, setParsed] = useState<ParsedMeal | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  // null: named from its foods until the name is typed.
+  const [name, setName] = useState<string | null>(null);
   const [fromAI, setFromAI] = useState(true);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -59,22 +67,22 @@ export function AiLogTab({ date, hour, onSave }: { date: string; hour: number; o
         return;
       }
       setParsed(r);
+      setRows(r.items.map((it) => ({ base: it, grams: String(it.qty_g) })));
+      setName(null);
       setFromAI(true);
     } else {
       const r = await parseText(text.trim(), meal);
       setParsed(r.parsed);
+      setRows(r.parsed.items.map((it) => ({ base: it, grams: String(it.qty_g) })));
+      setName(null);
       setFromAI(r.fromAI);
       setReason(r.reason ?? '');
     }
     setStep('review');
   };
 
-  const setGrams = (i: number, grams: number) =>
-    setParsed((p) => {
-      if (!p) return p;
-      const items = p.items.map((it, j) => (j === i ? rescaleItem(it, grams) : it));
-      return { ...p, items, totals: sumItems(items) };
-    });
+  const setGrams = (i: number, grams: string) => setRows((list) => list.map((r, j) => (j === i ? { ...r, grams: grams.replace(/\D/g, '') } : r)));
+  const removeRow = (i: number) => setRows((list) => list.filter((_, j) => j !== i));
 
   if (step === 'working') {
     return (
@@ -89,17 +97,29 @@ export function AiLogTab({ date, hour, onSave }: { date: string; hour: number; o
   }
 
   if (step === 'review' && parsed) {
-    const t = parsed.totals;
+    const items = rows.map((r) => rescaleItem(r.base, Number(r.grams) || 0));
+    const t = sumItems(items);
+    const shownName = name ?? nameFromItems(items, meal);
+    const m = { p: t.protein_g, c: t.carbs_g, f: t.fat_g };
+    const save = () => {
+      const keep = items.filter((it) => it.qty_g > 0 || it.calories > 0);
+      const meal_: ParsedMeal = { ...parsed, items: keep, totals: sumItems(keep) };
+      onSave(entryFromParsed(meal_, { date, hour, meal, name: shownName.trim() || meal, source: photo ? 'photo' : 'ai', rawInput: text.trim() || undefined }));
+    };
     return (
       <View style={{ gap: space.lg }}>
-        <Card style={{ gap: space.md }}>
+        <View style={{ backgroundColor: c.surface, borderRadius: radius.card, padding: space.md, gap: space.md }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text variant="heading">{t.calories} kcal</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+              <Text variant="stat">{t.calories}</Text>
+              <Text variant="caption" tone="secondary">
+                kcal
+              </Text>
+            </View>
             <Badge label={`${parsed.confidence} confidence`} />
           </View>
-          <Text variant="body" tone="secondary">
-            P {t.protein_g}g · C {t.carbs_g}g · F {t.fat_g}g
-          </Text>
+          <MacroSplitBar m={m} />
+          <MacroLegend m={m} />
           {!fromAI ? (
             <Text variant="caption" color={c.accentYellow}>
               The AI couldn’t be reached, so this uses the built-in food table. Values are approximate; check the grams.{reason ? ` (${reason})` : ''}
@@ -110,14 +130,35 @@ export function AiLogTab({ date, hour, onSave }: { date: string; hour: number; o
               {parsed.notes}
             </Text>
           ) : null}
-        </Card>
+        </View>
+
         <View style={{ gap: space.sm }}>
           <Text variant="label" tone="secondary">
-            Items · tap the grams to adjust
+            Name
           </Text>
-          {parsed.items.map((it: ParsedItem, i: number) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: c.surface, borderRadius: radius.card, padding: space.md }}>
-              <View style={{ flex: 1 }}>
+          <TextInput
+            accessibilityLabel="Entry name"
+            value={shownName}
+            onChangeText={setName}
+            maxLength={60}
+            placeholder={meal}
+            placeholderTextColor={c.textMuted}
+            style={{ height: 44, paddingHorizontal: space.md, color: c.textPrimary, backgroundColor: c.surface, borderRadius: radius.chip, fontFamily: 'Satoshi-Medium', fontSize: 15 }}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {MEALS.map((x) => (
+              <Chip key={x} label={x} selected={meal === x} onPress={() => setMealPick(x)} />
+            ))}
+          </View>
+        </View>
+
+        <View style={{ gap: space.sm }}>
+          <Text variant="label" tone="secondary">
+            Foods · tap the grams to adjust
+          </Text>
+          {items.map((it, i) => (
+            <View key={`${i}-${it.food}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: c.surface, borderRadius: radius.card, paddingLeft: space.md, paddingVertical: space.sm, paddingRight: 6 }}>
+              <View style={{ flex: 1, gap: 1 }}>
                 <Text variant="bodyStrong" numberOfLines={1}>
                   {it.food}
                 </Text>
@@ -127,33 +168,38 @@ export function AiLogTab({ date, hour, onSave }: { date: string; hour: number; o
               </View>
               <TextInput
                 accessibilityLabel={`Grams of ${it.food}`}
-                value={String(it.qty_g)}
+                value={rows[i].grams}
                 keyboardType="number-pad"
                 maxLength={4}
-                onChangeText={(v) => setGrams(i, Math.max(0, Number(v.replace(/\D/g, '')) || 0))}
-                style={{ width: 64, height: 40, textAlign: 'center', color: c.textPrimary, backgroundColor: c.surface2, borderRadius: radius.chip, fontFamily: 'Satoshi-Medium', fontSize: 15 }}
+                selectTextOnFocus
+                onChangeText={(v) => setGrams(i, v)}
+                style={{ width: 60, height: 38, textAlign: 'center', color: c.textPrimary, backgroundColor: c.surface2, borderRadius: radius.chip, fontFamily: 'Satoshi-Medium', fontSize: 15 }}
               />
               <Text variant="caption" tone="secondary">
                 g
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${it.food}`}
+                hitSlop={6}
+                onPress={() => {
+                  haptics.tap();
+                  removeRow(i);
+                }}
+                style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="close" size={14} color={c.textSecondary} />
+              </Pressable>
             </View>
           ))}
-          {parsed.items.length === 0 ? (
+          {items.length === 0 ? (
             <Text variant="body" tone="muted">
-              No items were found. Go back and describe the meal again.
+              No foods left. Go back and describe the meal again.
             </Text>
           ) : null}
         </View>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button label="Back" variant="secondary" size="md" full style={{ flex: 1 }} onPress={() => setStep('input')} />
-          <Button
-            label="Save"
-            size="md"
-            full
-            style={{ flex: 1 }}
-            disabled={t.calories <= 0}
-            onPress={() => onSave(entryFromParsed(parsed, { date, hour, meal, source: photo ? 'photo' : 'ai', rawInput: text.trim() || undefined }))}
-          />
+          <Button label="Save" size="md" full style={{ flex: 1 }} disabled={t.calories <= 0} onPress={save} />
         </View>
       </View>
     );
@@ -167,7 +213,7 @@ export function AiLogTab({ date, hour, onSave }: { date: string; hour: number; o
         </Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {MEALS.map((m) => (
-            <Chip key={m} label={m} selected={meal === m} onPress={() => setMeal(m)} />
+            <Chip key={m} label={m} selected={meal === m} onPress={() => setMealPick(m)} />
           ))}
         </View>
       </View>

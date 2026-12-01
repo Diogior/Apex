@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { toDisplay, PLAN_CONFIG, type GoalView, type PaceStatus, type WeightUnit } from '@/domain';
 import { GOALS } from '@/features/onboarding/options';
@@ -7,7 +7,7 @@ import { ReboundBadge } from '@/features/rebound/ReboundBadge';
 import { useRebound } from '@/features/rebound/useRebound';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Button, Card, Text } from '@/ui';
+import { Button, Card, CardTitle, Icon, StatCell, Text } from '@/ui';
 import { changeText, unitLabel } from './format';
 import { Bar } from './Stats';
 import type { GoalData } from './useGoal';
@@ -60,123 +60,97 @@ export function GoalCard({ goal, unit, onChangeTarget }: { goal: GoalData; unit:
   const tone = v.status === 'on_track' ? c.accentGreen : v.status === 'not_enough_data' ? c.textSecondary : v.status === 'wrong_way' ? c.danger : c.accentYellow;
   const total = v.target - v.start.weight;
 
+  const yourPace = v.trend.paceReady && v.trend.rate !== null ? `${changeText(v.trend.rate, unit)}/wk` : '—';
+
   return (
-    <Card style={{ gap: space.md, borderWidth: v.showReached ? 1.5 : 0, borderColor: c.accentGreen }}>
+    <Card style={{ gap: space.lg, borderWidth: v.showReached ? 1.5 : 0, borderColor: c.accentGreen }}>
       <ReboundBadge />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text variant="label" tone="secondary">
-          Goal · {goalName(v.goal)}
-        </Text>
-        <Text variant="caption" tone="muted">
-          {v.weeksIn === 0 ? 'Started this week' : `Week ${v.weeksIn + 1}`}
-        </Text>
-      </View>
+      <CardTitle title={goalName(v.goal)} right={v.weeksIn === 0 ? 'Started this week' : `Week ${v.weeksIn + 1}`} />
 
-      <View style={{ gap: 2 }}>
-        <Text variant="stat" accessibilityLabel={v.hold ? `Hold ${w(v.target)}` : `From ${w(v.start.weight)} to ${w(v.target)}`}>
-          {v.hold ? `Hold ${w(v.target)}` : `${toDisplay(v.start.weight, unit)} → ${w(v.target)}`}
-        </Text>
-        {v.hold ? (
-          <Text variant="caption" tone="secondary">
-            Within about {toDisplay(1, unit)} {lbl} either way
+      <View style={{ gap: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm }}>
+          <Text variant="stat" numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1 }} accessibilityLabel={v.hold ? `Hold ${w(v.target)}` : `From ${w(v.start.weight)} to ${w(v.target)}`}>
+            {v.hold ? `Hold ${w(v.target)}` : `${toDisplay(v.start.weight, unit)} → ${w(v.target)}`}
           </Text>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm }}>
-            <Text variant="caption" tone="secondary" style={{ flexShrink: 1 }}>
-              {v.custom ? 'Your target' : `${Number(PLAN_CONFIG.phaseWeeks[v.goal])} weeks at ${changeText(v.pace, unit)} a week`}
-            </Text>
-            {goal.saved ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Change your target" onPress={onChangeTarget} hitSlop={8}>
-                <View>
-                  <Text variant="caption" tone="secondary" style={{ textDecorationLine: 'underline' }}>
-                    Change
-                  </Text>
-                </View>
-              </Pressable>
-            ) : null}
-          </View>
-        )}
-      </View>
-
-      {!v.hold && v.progress !== null ? (
-        <View style={{ gap: 6 }} accessible accessibilityLabel={`${v.progress} percent of the way. ${v.eta ? `About ${v.eta} weeks to go.` : ''}`}>
-          <Bar fraction={v.progress / 100} color={v.reached ? c.accentGreen : c.accentPurple} height={8} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text variant="caption" tone="secondary">
-              {changeText(v.change, unit)} of {changeText(total, unit)}
-            </Text>
-            <Text variant="caption" tone="muted">
-              {v.reached ? 'Target reached' : v.eta ? `About ${v.eta} ${v.eta === 1 ? 'week' : 'weeks'} to go` : ''}
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
-      <View style={{ flexDirection: 'row' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="caption" tone="secondary">
-            Goal pace
-          </Text>
-          <Text variant="bodyStrong">{v.hold ? 'Hold' : `${changeText(v.pace, unit)} a week`}</Text>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="caption" tone="secondary">
-            Your pace
-          </Text>
-          <Text variant="bodyStrong">{v.trend.paceReady && v.trend.rate !== null ? `${changeText(v.trend.rate, unit)} a week` : '—'}</Text>
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
-        <Text variant="caption" color={v.status === 'not_enough_data' ? c.textSecondary : tone} style={{ flexShrink: 1 }}>
-          {v.status === 'not_enough_data' ? `Your pace shows after ${MIN_WEIGH_INS} weigh-ins over a week on this goal (you have ${v.trend.count}).` : statusText(v.status, v.pace)}
-        </Text>
-      </View>
-
-      <Pressable
-        accessibilityRole={v.bodyFat.estimated ? 'button' : undefined}
-        accessibilityLabel={v.bodyFat.estimated ? 'Body fat is estimated. Add yours in Profile.' : undefined}
-        disabled={!v.bodyFat.estimated}
-        onPress={() => router.push('/more/profile')}>
-        <View style={{ gap: 2 }}>
-          <Text variant="caption" tone="secondary">
-            Body fat
-          </Text>
-          <Text variant="bodyStrong">
-            {v.bodyFat.estimated ? `About ${v.bodyFat.pct}% (estimated)` : `${v.bodyFat.pct}% now`}
-            {!v.hold ? ` · about ${v.targetBodyFat}% at ${w(v.target)}` : ''}
-          </Text>
-          {v.bodyFat.estimated ? (
-            <Text variant="caption" color={c.accentPurple}>
-              Add your body fat in Profile for an accurate plan
-            </Text>
+          {!v.hold && goal.saved ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Change your target" onPress={onChangeTarget} hitSlop={8}>
+              <View>
+                <Text variant="caption" tone="secondary" style={{ textDecorationLine: 'underline' }}>
+                  Change
+                </Text>
+              </View>
+            </Pressable>
           ) : null}
         </View>
-      </Pressable>
-
-      <View style={{ backgroundColor: c.surface2, borderRadius: radius.chip, padding: space.md, gap: 2 }}>
-        <Text variant="label" tone="secondary">
-          This week
+        <Text variant="caption" tone="secondary">
+          {v.hold ? `Within about ${toDisplay(1, unit)} ${lbl} either way` : v.custom ? 'Your target' : `${Number(PLAN_CONFIG.phaseWeeks[v.goal])} weeks at ${changeText(v.pace, unit)} a week`}
         </Text>
-        {rebound ? (
-          <>
-            <Text variant="bodyStrong" accessibilityLabel={`Calories follow your rebound protocol: ${rebound.targets.kcal} a day`}>
-              {rebound.targets.kcal.toLocaleString('en-US')} kcal a day, from your rebound
-            </Text>
-            <Text variant="caption" tone="secondary">
-              Your calories follow the rebound protocol while it runs, so your pace doesn’t move them.
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text variant="bodyStrong" accessibilityLabel={v.nudge === 0 ? 'Calories as planned' : `Calories ${v.nudge > 0 ? 'up' : 'down'} ${Math.abs(v.nudge)} a day`}>
-              {v.nudge === 0 ? 'Calories as planned' : `${v.nudge > 0 ? '+' : '−'}${Math.abs(v.nudge)} kcal a day`}
-            </Text>
-            <Text variant="caption" tone="secondary">
-              {nudgeText(v)}
-            </Text>
-          </>
-        )}
+        {!v.hold && v.progress !== null ? (
+          <View style={{ gap: 6 }} accessible accessibilityLabel={`${v.progress} percent of the way. ${v.eta ? `About ${v.eta} weeks to go.` : ''}`}>
+            <Bar fraction={v.progress / 100} color={v.reached ? c.accentGreen : c.accentPurple} height={10} />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text variant="caption" tone="secondary">
+                {changeText(v.change, unit)} of {changeText(total, unit)} · {v.progress}%
+              </Text>
+              <Text variant="caption" tone="secondary">
+                {v.reached ? 'Target reached' : v.eta ? `About ${v.eta} ${v.eta === 1 ? 'week' : 'weeks'} to go` : ''}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Pace and body fat as a 2×2 grid with hairline rules: no boxes inside the card. */}
+      <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
+        <View style={{ flexDirection: 'row', paddingVertical: space.lg }}>
+          <StatCell label="Goal pace" value={v.hold ? 'Hold' : `${changeText(v.pace, unit)}/wk`} sub={v.hold ? `Within ${toDisplay(1, unit)} ${lbl}` : undefined} />
+          <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: c.border, marginHorizontal: space.lg }} />
+          <StatCell
+            label="Your pace"
+            value={yourPace}
+            color={v.status === 'not_enough_data' ? c.textSecondary : tone}
+            sub={v.status === 'not_enough_data' ? `After ${MIN_WEIGH_INS} weigh-ins (${v.trend.count} so far)` : statusText(v.status, v.pace)}
+            subColor={v.status === 'not_enough_data' ? undefined : tone}
+          />
+        </View>
+        <Pressable
+          accessibilityRole={v.bodyFat.estimated ? 'button' : undefined}
+          accessibilityLabel={v.bodyFat.estimated ? 'Body fat is estimated. Add yours in Profile.' : undefined}
+          disabled={!v.bodyFat.estimated}
+          onPress={() => router.push('/more/profile')}
+          style={{ flexDirection: 'row', paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
+          <StatCell label="Body fat now" value={`${v.bodyFat.estimated ? '~' : ''}${v.bodyFat.pct}%`} sub={v.bodyFat.estimated ? 'Estimated · add yours' : 'From your profile'} subColor={v.bodyFat.estimated ? c.accentPurple : undefined} />
+          <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: c.border, marginHorizontal: space.lg }} />
+          {!v.hold ? <StatCell label="At target" value={`~${v.targetBodyFat}%`} sub={`at ${w(v.target)}`} /> : <View style={{ flex: 1 }} />}
+        </Pressable>
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: space.md, backgroundColor: c.surface2, borderRadius: radius.chip, padding: space.md }}>
+        <Icon name="bolt" size={16} color={rebound ? c.accentPurple : v.nudge === 0 ? c.textSecondary : c.accentYellow} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="label" tone="secondary">
+            This week
+          </Text>
+          {rebound ? (
+            <>
+              <Text variant="bodyStrong" accessibilityLabel={`Calories follow your rebound protocol: ${rebound.targets.kcal} a day`}>
+                {rebound.targets.kcal.toLocaleString('en-US')} kcal a day, from your rebound
+              </Text>
+              <Text variant="caption" tone="secondary">
+                Your calories follow the rebound protocol while it runs, so your pace doesn’t move them.
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text variant="bodyStrong" accessibilityLabel={v.nudge === 0 ? 'Calories as planned' : `Calories ${v.nudge > 0 ? 'up' : 'down'} ${Math.abs(v.nudge)} a day`}>
+                {v.nudge === 0 ? 'Calories as planned' : `${v.nudge > 0 ? '+' : '−'}${Math.abs(v.nudge)} kcal a day`}
+              </Text>
+              <Text variant="caption" tone="secondary">
+                {nudgeText(v)}
+              </Text>
+            </>
+          )}
+        </View>
       </View>
 
       {v.showReached ? (

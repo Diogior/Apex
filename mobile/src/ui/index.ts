@@ -12,3 +12,4 @@ export { StatTrio, type Stat } from './StatTrio';
 export { Stepper } from './Stepper';
 export { TabBar, useTabBarSpace } from './TabBar';
 export { Text } from './Text';
+export { CardTitle, Pill, StatCell, useTint, type Tint } from './CardParts';

@@ -25,7 +25,7 @@ export function Card({ onPress, padded = true, style, children, ...rest }: CardP
         tap();
         onPress();
       }}
-      style={({ pressed }) => [base, { opacity: pressed ? 0.85 : 1 }, style]}>
+      style={({ pressed }) => [base, { opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] }, style]}>
       {children}
     </Pressable>
   );

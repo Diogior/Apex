@@ -5,7 +5,7 @@ import { parseReport, reportAgeDays, reportIsFresh } from '@/domain';
 import { useNow } from '@/features/dashboard/useNow';
 import { useReportStore } from '@/state/report';
 import { space } from '@/theme/tokens';
-import { Button, Card, Text } from '@/ui';
+import { Button, Card, CardTitle, Text } from '@/ui';
 
 const agoText = (days: number | null) => (days === null ? '' : days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
 
@@ -17,16 +17,7 @@ export function ReportCard() {
   const first = report ? parseReport(report.text)[0] : null;
   return (
     <Card style={{ gap: space.md }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text variant="label" tone="secondary">
-          Your week in review
-        </Text>
-        {report ? (
-          <Text variant="caption" tone="muted">
-            {agoText(reportAgeDays(report, now))}
-          </Text>
-        ) : null}
-      </View>
+      <CardTitle title="Week in review" right={report ? `Written ${agoText(reportAgeDays(report, now))}` : undefined} />
       {first ? (
         <Text variant="body" numberOfLines={3}>
           {first.body}

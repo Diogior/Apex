@@ -1,11 +1,9 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { latestWeight, type NextAction } from '@/domain';
-import { BodyweightCard, NextCard, ProgramWeekCard } from '@/features/dashboard/Cards';
-import { GoalCard } from '@/features/dashboard/GoalCard';
-import { TargetSheet } from '@/features/dashboard/GoalSheets';
+import { GoalTile, NextRow, ProgramWeekCard, WeightTile } from '@/features/dashboard/Cards';
 import { RingsCard, WeekDots } from '@/features/dashboard/Rings';
 import { CheckInSheet, WeighSheet } from '@/features/dashboard/Sheets';
 import { HabitsCard, HeatmapCard, LifetimeCard, MedalsCard, TrendsCard } from '@/features/dashboard/Stats';
@@ -14,6 +12,7 @@ import { useProgress } from '@/features/dashboard/useProgress';
 import { useVolume } from '@/features/dashboard/useVolume';
 import { VolumeCard } from '@/features/dashboard/VolumeCard';
 import { PhysiqueCard } from '@/features/physique/PhysiqueCard';
+import { ReboundBadge } from '@/features/rebound/ReboundBadge';
 import { ReportCard } from '@/features/report/ReportCard';
 import { useCheckInStore } from '@/state/checkins';
 import { useSessionStore } from '@/state/session';
@@ -22,6 +21,18 @@ import { space } from '@/theme/tokens';
 import { Card, haptics, Screen, Text } from '@/ui';
 
 const prettyToday = () => new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+/** A titled group of cards. The Dashboard reads as four groups instead of one long list. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text variant="label" tone="secondary" accessibilityRole="header" style={{ paddingHorizontal: 4 }}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+}
 
 export default function Dashboard() {
   const data = useProgress();
@@ -32,7 +43,6 @@ export default function Dashboard() {
   const unit = useSessionStore((s) => s.unit);
   const [weigh, setWeigh] = useState(false);
   const [checkIn, setCheckIn] = useState(false);
-  const [target, setTarget] = useState(false);
 
   const act = (kind: NextAction['kind']) => {
     if (kind === 'weigh') setWeigh(true);
@@ -46,22 +56,39 @@ export default function Dashboard() {
   return (
     <>
       <Screen title="Dashboard" subtitle={prettyToday()}>
+        {/* Today: the rings, the week, and the one thing to do next. */}
         <Card style={{ gap: space.lg }}>
           <RingsCard rings={data.rings} onTrack={() => setCheckIn(true)} />
           <WeekDots week={data.week} />
+          <NextRow next={data.next} onAction={act} />
         </Card>
-        <NextCard next={data.next} onAction={act} />
-        <ProgramWeekCard program={data.program} totals={data.totals} unit={unit} />
-        <VolumeCard rows={volume} />
-        <BodyweightCard entries={weights} unit={unit} weighedToday={data.rings.track.parts.weighedIn} onWeigh={() => setWeigh(true)} />
-        {goal ? <GoalCard goal={goal} unit={unit} onChangeTarget={() => setTarget(true)} /> : null}
-        <ReportCard />
-        <PhysiqueCard />
-        <HeatmapCard heat={stats.heat} streak={stats.weighStreak} />
-        <HabitsCard foodDots={stats.foodDots} workoutDots={stats.workoutDots} foodWeek={stats.foodThisWeek} workoutWeek={stats.workoutsThisWeek} />
-        <TrendsCard trends={stats.trends} unit={unit} />
-        <LifetimeCard stats={stats.lifetime} unit={unit} />
-        <MedalsCard medals={stats.medals} onOpen={() => router.push('/dashboard/medals')} />
+
+        <Section title="Body">
+          <ReboundBadge />
+          <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'stretch' }}>
+            <WeightTile entries={weights} unit={unit} weighedToday={data.rings.track.parts.weighedIn} onWeigh={() => setWeigh(true)} />
+            {goal ? <GoalTile goal={goal} unit={unit} /> : null}
+          </View>
+          <PhysiqueCard />
+        </Section>
+
+        <Section title="Training">
+          <ProgramWeekCard program={data.program} totals={data.totals} unit={unit} />
+          <VolumeCard rows={volume} />
+        </Section>
+
+        <Section title="Coach">
+          <ReportCard />
+          <TrendsCard trends={stats.trends} unit={unit} />
+        </Section>
+
+        <Section title="Consistency">
+          <HabitsCard foodDots={stats.foodDots} workoutDots={stats.workoutDots} foodWeek={stats.foodThisWeek} workoutWeek={stats.workoutsThisWeek} />
+          <HeatmapCard heat={stats.heat} streak={stats.weighStreak} />
+          <MedalsCard medals={stats.medals} onOpen={() => router.push('/dashboard/medals')} />
+          <LifetimeCard stats={stats.lifetime} unit={unit} />
+        </Section>
+
         <Pressable accessibilityRole="button" accessibilityLabel="Weekly check-in" onPress={() => setCheckIn(true)} style={{ alignSelf: 'center', paddingVertical: space.sm }}>
           <View>
             <Text variant="caption" tone="secondary">
@@ -81,7 +108,6 @@ export default function Dashboard() {
           haptics.success();
         }}
       />
-      {goal ? <TargetSheet visible={target} onClose={() => setTarget(false)} unit={unit} goal={goal} /> : null}
       <CheckInSheet
         visible={checkIn}
         onClose={() => setCheckIn(false)}

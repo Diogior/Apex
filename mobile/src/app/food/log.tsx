@@ -8,7 +8,7 @@ import { AiLogTab, mealForHour } from '@/features/nutrition/AiLogTab';
 import { CreatedTab, RecipesTab, SavedTab } from '@/features/nutrition/LibraryTabs';
 import { ScanTab } from '@/features/nutrition/ScanTab';
 import { SearchTab } from '@/features/nutrition/SearchTab';
-import { hourLabel } from '@/features/nutrition/Timeline';
+import { HourStepper } from '@/features/nutrition/Sheets';
 import { useToast } from '@/features/nutrition/toast';
 import { today, useNutritionStore } from '@/state/nutrition';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -30,7 +30,8 @@ export default function LogFood() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ date?: string; hour?: string; tab?: string }>();
   const date = params.date ?? today();
-  const hour = Math.min(23, Math.max(0, Number(params.hour ?? new Date().getHours()) || 0));
+  // The hour the food goes in; it starts at the hour tapped and can be moved here, for every tab.
+  const [hour, setHour] = useState(() => Math.min(23, Math.max(0, Number(params.hour ?? new Date().getHours()) || 0)));
   const [tab, setTab] = useState<TabId>(TABS.some((t) => t.id === params.tab) ? (params.tab as TabId) : 'ai');
 
   const save = (e: NutritionEntry) => {
@@ -57,13 +58,16 @@ export default function LogFood() {
             <Text variant="title" accessibilityRole="header">
               Log food
             </Text>
-            <Text variant="caption" tone="secondary">
-              {date === today() ? 'Today' : date} · {hourLabel(hour)}
-            </Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={10} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="close" size={16} color={c.textPrimary} />
           </Pressable>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text variant="bodyStrong" tone="secondary">
+            {date === today() ? 'Today' : date}
+          </Text>
+          <HourStepper hour={hour} onChange={setHour} />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {TABS.map((t) => (

@@ -49,6 +49,17 @@ const ICONS = {
   trash: { ios: 'trash', android: 'delete' },
   sparkles: { ios: 'sparkles', android: 'auto_awesome' },
   barcode: { ios: 'barcode.viewfinder', android: 'qr_code_scanner' },
+  scale: { ios: 'scalemass.fill', android: 'monitor_weight' },
+  flame: { ios: 'flame.fill', android: 'local_fire_department' },
+  trend: { ios: 'chart.line.uptrend.xyaxis', android: 'trending_up' },
+  grid: { ios: 'square.grid.3x3.fill', android: 'grid_view' },
+  target: { ios: 'target', android: 'track_changes' },
+  body: { ios: 'figure.stand', android: 'accessibility_new' },
+  report: { ios: 'doc.text.fill', android: 'description' },
+  lifetime: { ios: 'infinity', android: 'all_inclusive' },
+  arrowUp: { ios: 'arrow.up.right', android: 'north_east' },
+  arrowDown: { ios: 'arrow.down.right', android: 'south_east' },
+  arrowFlat: { ios: 'arrow.right', android: 'east' },
 } as const;
 
 export type IconName = keyof typeof ICONS;

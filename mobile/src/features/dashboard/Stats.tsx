@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 
 import { type Dot, type Heatmap, type Lifetime, type MedalTier, type MedalsResult, type NextMedal, type Streaks, type Trend, type WeightUnit } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
-import { Button, Card, Icon, StatTrio, Text } from '@/ui';
+import { Card, CardTitle, Icon, StatTrio, Text } from '@/ui';
 import { hoursShort, trendText, unitLabel, volumeShort } from './format';
 
 // ── Shared pieces ────────────────────────────────────────────────────────────
@@ -69,16 +69,14 @@ export function HeatmapCard({ heat, streak }: { heat: Heatmap; streak: Streaks }
   const cell = width ? Math.max(3, (width - GAP * (cols - 1)) / cols) : 0;
   const step = cell + GAP;
   return (
-    <Card style={{ gap: space.md }}>
-      <Text variant="label" tone="secondary">
-        Weigh-ins
-      </Text>
+    <Card style={{ gap: space.lg }}>
+      <CardTitle title="Weigh-ins · past year" right={`${heat.total} days`} />
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessible accessibilityLabel={`Weigh-in heatmap: ${heat.total} days in the past year`} style={{ minHeight: 7 * 6 + 18 }}>
         {cell > 0 ? (
           <>
             <View style={{ height: 14 }}>
               {heat.months.map((m) => (
-                <Text key={m.col} variant="caption" tone="muted" style={{ position: 'absolute', left: m.col * step, fontSize: 10, lineHeight: 14 }}>
+                <Text key={m.col} variant="caption" tone="secondary" style={{ position: 'absolute', left: m.col * step, fontSize: 10, lineHeight: 14 }}>
                   {m.label}
                 </Text>
               ))}
@@ -130,7 +128,10 @@ function Habit({ title, dots, week, color }: { title: string; dots: Dot[]; week:
   return (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text variant="bodyStrong">{title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+          <Text variant="bodyStrong">{title}</Text>
+        </View>
         <Text variant="caption" tone="secondary">
           {week}/7 this week
         </Text>
@@ -145,9 +146,7 @@ export function HabitsCard({ foodDots, workoutDots, foodWeek, workoutWeek }: { f
   const { c } = useTheme();
   return (
     <Card style={{ gap: space.lg }}>
-      <Text variant="label" tone="secondary">
-        Habits · last 30 days
-      </Text>
+      <CardTitle title="Habits · last 30 days" />
       <Habit title="Food logged" dots={foodDots} week={foodWeek} color={c.accentGreen} />
       <Habit title="Workouts" dots={workoutDots} week={workoutWeek} color={c.accentPurple} />
     </Card>
@@ -156,22 +155,15 @@ export function HabitsCard({ foodDots, workoutDots, foodWeek, workoutWeek }: { f
 
 // ── Trends ───────────────────────────────────────────────────────────────────
 
-const ARROW = { up: '↑', down: '↓', flat: '→' } as const;
+const ARROW = { up: 'arrowUp', down: 'arrowDown', flat: 'arrowFlat' } as const;
 
 /** This week against your 90-day average. */
 export function TrendsCard({ trends, unit }: { trends: Trend[]; unit: WeightUnit }) {
   const { c } = useTheme();
   const tone = (good: boolean | null) => (good === true ? c.accentGreen : good === false ? c.danger : c.textSecondary);
   return (
-    <Card style={{ gap: space.md }}>
-      <View style={{ gap: 2 }}>
-        <Text variant="label" tone="secondary">
-          Trends
-        </Text>
-        <Text variant="caption" tone="muted">
-          The last 7 days against your 90-day average
-        </Text>
-      </View>
+    <Card style={{ gap: space.xs }}>
+      <CardTitle title="Trends · this week" />
       {trends.length === 0 ? (
         <Text variant="body" tone="secondary">
           Trends appear once you have a couple of weeks of weigh-ins, food and workouts.
@@ -180,27 +172,25 @@ export function TrendsCard({ trends, unit }: { trends: Trend[]; unit: WeightUnit
         trends.map((t, i) => {
           const value = trendText(t.measure, t.value, unit, t.id);
           const base = t.baseline !== null ? `90-day avg ${trendText(t.measure, t.baseline, unit, t.id)}` : null;
-          const band = t.band ? `Goal pace ${trendText('weightRate', t.band.lo, unit)} to ${trendText('weightRate', t.band.hi, unit)}` : null;
+          const band = t.band ? `Goal ${trendText('weightRate', t.band.lo, unit)} to ${trendText('weightRate', t.band.hi, unit)}` : null;
           return (
             <View
               key={t.id}
               accessible
-              accessibilityLabel={`${t.label}: ${value}.${base ? ` ${base}.` : ''}${band ? ` ${band}.` : ''}${t.good === true ? ' On track.' : t.good === false ? ' Off track.' : ''}`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: i ? space.md : 0, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
+              accessibilityLabel={`${t.label}: ${value}. ${t.detail}.${base ? ` ${base}.` : ''}${band ? ` ${band}.` : ''}${t.good === true ? ' On track.' : t.good === false ? ' Off track.' : ''}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: c.border }}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="bodyStrong" numberOfLines={1}>
                   {t.label}
                 </Text>
-                <Text variant="caption" tone="secondary">
-                  {band ?? t.detail}
+                <Text variant="caption" tone="secondary" numberOfLines={1}>
+                  {band ?? base ?? t.detail}
                 </Text>
               </View>
-              <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                <Text variant="bodyStrong" color={tone(t.good)}>
-                  {ARROW[t.direction]} {value}
-                </Text>
-                <Text variant="caption" tone="muted">
-                  {base ?? 'No average yet'}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Icon name={ARROW[t.direction]} size={13} color={tone(t.good)} />
+                <Text variant="bodyStrong" color={tone(t.good)} style={{ fontSize: 17, fontVariant: ['tabular-nums'] }}>
+                  {value}
                 </Text>
               </View>
             </View>
@@ -217,9 +207,7 @@ export function TrendsCard({ trends, unit }: { trends: Trend[]; unit: WeightUnit
 export function LifetimeCard({ stats, unit }: { stats: Lifetime; unit: WeightUnit }) {
   return (
     <Card style={{ gap: space.lg }}>
-      <Text variant="label" tone="secondary">
-        Lifetime
-      </Text>
+      <CardTitle title="Lifetime" />
       <StatTrio
         stats={[
           { value: stats.workouts.toLocaleString('en-US'), label: 'Workouts' },
@@ -246,15 +234,8 @@ export function MedalsCard({ medals, onOpen }: { medals: MedalsResult; onOpen: (
   const lv = medals.level;
   const upNext = [...medals.next].sort((a, b) => b.progress - a.progress).slice(0, 2);
   return (
-    <Card style={{ gap: space.md }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text variant="label" tone="secondary">
-          Medals
-        </Text>
-        <Text variant="caption" tone="secondary">
-          {medals.earned.length} earned
-        </Text>
-      </View>
+    <Card onPress={onOpen} accessibilityLabel={`Medals: level ${lv.level}, ${medals.earned.length} earned. Open all medals.`} style={{ gap: space.lg }}>
+      <CardTitle title="Medals" right={`${medals.earned.length} earned`} chevron />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }} accessible accessibilityLabel={`Level ${lv.level}. ${lv.into} of ${lv.need} XP to the next level.`}>
         <View style={{ width: 48, height: 48, borderRadius: radius.chip + 14, backgroundColor: c.accentPurple, alignItems: 'center', justifyContent: 'center' }}>
           <Text variant="stat" color="#FCFCFC" style={{ fontSize: 22, lineHeight: 26 }}>
@@ -274,7 +255,6 @@ export function MedalsCard({ medals, onOpen }: { medals: MedalsResult; onOpen: (
       {upNext.map((m) => (
         <NextMedalRow key={m.id} medal={m} />
       ))}
-      <Button label="See all medals" variant="secondary" size="md" onPress={onOpen} />
     </Card>
   );
 }

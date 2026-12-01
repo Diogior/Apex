@@ -99,6 +99,57 @@ export function entryFromParsed(parsed, { date, hour, meal, name, source, rawInp
   };
 }
 
+const round1 = (n) => Math.round(n * 10) / 10;
+const minus = (per, it, sign) => ({
+  kcal: Math.max(0, Math.round(per.kcal + sign * it.kcal)),
+  p: Math.max(0, round1(per.p + sign * it.p)),
+  c: Math.max(0, round1(per.c + sign * it.c)),
+  f: Math.max(0, round1(per.f + sign * it.f)),
+});
+
+/**
+ * Change one item of an entry to a new weight, keeping the item's macro density. The entry's
+ * per-serving macros move by the item's change, so any gap between the items and the totals stays.
+ * Returns the entry unchanged when the item has no known weight or the new weight isn't positive.
+ */
+export function setEntryItemGrams(e, index, grams) {
+  const it = e.items?.[index];
+  const g = Math.round(Number(grams));
+  if (!it || !(it.qty_g > 0) || !(g > 0) || g === it.qty_g) return e;
+  const k = g / it.qty_g;
+  const next = { ...it, qty_g: g, kcal: Math.round(it.kcal * k), p: round1(it.p * k), c: round1(it.c * k), f: round1(it.f * k) };
+  const per = minus(minus(e.per, it, -1), next, 1);
+  return { ...e, items: e.items.map((x, i) => (i === index ? next : x)), per };
+}
+
+/** Take one item out of an entry, and its macros with it. The last item stays: delete the entry instead. */
+export function removeEntryItem(e, index) {
+  const it = e.items?.[index];
+  if (!it || e.items.length < 2) return e;
+  return { ...e, items: e.items.filter((_, i) => i !== index), per: minus(e.per, it, -1) };
+}
+
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** A name for a logged meal from its foods: "Chicken breast & rice", "Eggs, toast +2". */
+export function nameFromItems(items, fallback = 'Meal') {
+  const foods = (items ?? []).map((x) => String(x.food ?? '').trim()).filter(Boolean);
+  if (!foods.length) return fallback;
+  if (foods.length === 1) return cap(foods[0]);
+  if (foods.length === 2) return `${cap(foods[0])} & ${foods[1]}`;
+  return `${cap(foods[0])}, ${foods[1]} +${foods.length - 2}`;
+}
+
+/** Share of calories from protein, carbs and fat (0-1 each, summing to 1), for a split bar. */
+export function macroSplit({ p = 0, c = 0, f = 0 }) {
+  const kp = p * 4;
+  const kc = c * 4;
+  const kf = f * 9;
+  const total = kp + kc + kf;
+  if (total <= 0) return { p: 0, c: 0, f: 0 };
+  return { p: kp / total, c: kc / total, f: kf / total };
+}
+
 /** A manual entry (Quick Cals): calories required, macros optional. */
 export function quickEntry({ kcal, p = 0, c = 0, f = 0 }, { date, hour, name = 'Quick calories', now = Date.now(), id }) {
   return { id: id ?? newId(now), date, hour, name, source: 'quick', servings: 1, per: { kcal, p, c, f }, ts: now };
