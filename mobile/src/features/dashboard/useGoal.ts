@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import type { GoalView } from '@/domain';
 import { useGoalView } from '@/features/plan/usePlan';
 import { useAuthStore } from '@/state/auth';
-import { putReachedAway, setTarget, startGoal, useGoalStore } from '@/state/goal';
+import { acceptGoalOutcome, putReachedAway, setTarget, startGoal, useGoalStore } from '@/state/goal';
 import { useProfileStore } from '@/state/profile';
 
 export type GoalData = {
@@ -18,6 +18,8 @@ export type GoalData = {
   /** Target reached and you want to keep going: put the card away (then set a new target). */
   keepGoing: () => void;
   changeGoal: () => void;
+  /** You reviewed the new physique scan and accept the outcome: the goal is completed. */
+  acceptOutcome: () => void;
 };
 
 /**
@@ -56,5 +58,6 @@ export function useGoal(): GoalData | null {
     },
     keepGoing: () => putReachedAway(),
     changeGoal: () => router.push('/more/profile'),
+    acceptOutcome: () => acceptGoalOutcome(),
   };
 }

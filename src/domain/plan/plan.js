@@ -3,6 +3,7 @@
 // planner and the Dashboard all read the numbers from here. The numbers live in planConfig.js. Pure functions.
 import { computeBodyComp } from '../engine.js';
 import { realWeighIns } from '../progress/weight.js';
+import { goalCheck, isConfirmed } from './goalCheck.js';
 import { PLAN_CONFIG as C } from './planConfig.js';
 
 const DAY = 86400000;
@@ -174,6 +175,12 @@ export function changeGoal(doc, goal, weightLb, outcome, now) {
 /** Your own target, or null to go back to the suggested one. */
 export const setTarget = (doc, lb, now) => ({ ...doc, targetWeight: lb == null ? null : r1(lb), dismissedReached: null, updatedAt: now });
 
+/**
+ * You reviewed the physique outcome and accept it: the goal is completed. Kept for this goal and target only, so a new
+ * target or goal needs its own review.
+ */
+export const acceptOutcome = (doc, now) => ({ ...doc, accepted: { target: targetOf(doc), startTs: doc.startTs, ts: now }, updatedAt: now });
+
 /** Put the "target reached" card away for this target. */
 export const dismissReached = (doc, now) => ({ ...doc, dismissedReached: targetOf(doc), updatedAt: now });
 
@@ -192,52 +199,65 @@ export function projectBodyFat(bfPct, fromLb, toLb) {
 }
 
 /**
- * Everything the Goal card shows. Built from the profile's goal, your weigh-ins and the stored goal (start and target).
+ * Everything the Goal card shows. Built from the profile's goal, your weigh-ins and the stored goal (start and target),
+ * and judged by the one validation engine (goalCheck.js): progress, ETA, the calorie nudge, body fat and the coach
+ * all read the trend weight, never a single morning, and a jump still being watched moves none of them.
  * When the stored goal is for a different goal than your profile's (or there is none yet), it reads as a goal that
  * starts today, so nothing from an old goal leaks in.
  * @param {object} a
  * @param {object} a.profile  onboarding answers, with the current weight
  * @param {object|null} a.doc the stored goal (apex_goal_v2)
  * @param {object[]} a.weights weigh-in entries ({ id, ts, lb })
+ * @param {object[]} [a.scans] physique scans ({ id, ts, bodyFatPct, leanLb })
+ * @param {object[]} [a.records] workouts, for a recomp's strength trend
  * @param {number} a.now
  */
-export function goalView({ profile, doc, weights, now }) {
+export function goalView({ profile, doc, weights, scans = [], records = [], now }) {
   const goal = goalOf(profile.goal);
   const real = realWeighIns(weights).sort((a, b) => a.ts - b.ts);
-  const current = real.length ? real[real.length - 1].lb : parseFloat(profile.weight) || 0;
+  const latest = real.length ? real[real.length - 1].lb : parseFloat(profile.weight) || 0;
   const fits = !!doc && doc.goal === goal;
   const startTs = fits ? doc.startTs : now;
-  const startWeight = fits ? doc.startWeight : r1(current);
-  const target = fits ? targetOf(doc) : suggestedTarget(goal, current);
+  const startWeight = fits ? doc.startWeight : r1(latest);
+  const target = fits ? targetOf(doc) : suggestedTarget(goal, latest);
   const pace = paceOf(goal);
   const hold = pace === 0;
-  const trend = weightTrend(weights, { since: startTs, now });
-  const nudge = calorieNudge(pace, trend);
+  const check = goalCheck({ goal, startTs, startWeight, target, hold, weights, scans, records, accepted: fits ? (doc.accepted ?? null) : null, now });
+  // Where you are: the trend weight (7-day average of settled weigh-ins), not the last reading.
+  const current = check.trendWeight ?? latest;
+  const trend = weightTrend(check.cleanEntries, { since: startTs, now });
+  const raw = calorieNudge(pace, trend);
+  // While a jump is being watched, calories stay as planned.
+  const nudgeHeld = !!check.watching && raw.kcal !== 0;
   const total = target - startWeight;
   const change = r1(current - startWeight);
   const remaining = r1(target - current);
-  const reached = !hold && (pace > 0 ? current >= target - C.reachedWithin : current <= target + C.reachedWithin);
+  const reached = !hold && isConfirmed(check.state);
   const bf = bodyFat(profile, current);
   return {
     goal,
     hold,
     start: { ts: startTs, weight: startWeight },
     current: r1(current),
+    recorded: check.recorded ? r1(check.recorded.lb) : null,
     target,
     suggested: suggestedTarget(goal, startWeight),
     custom: fits && doc.targetWeight != null,
     pace,
     band: paceBand(pace),
     trend,
-    status: nudge.status,
-    nudge: nudge.kcal,
-    progress: hold || total === 0 ? null : Math.round(clamp(change / total, 0, 1) * 100),
+    status: raw.status,
+    nudge: nudgeHeld ? 0 : raw.kcal,
+    nudgeHeld,
+    progress: hold || total === 0 || check.kind === 'recomp' ? null : Math.round(clamp(change / total, 0, 1) * 100),
     change,
     remaining,
-    eta: hold || reached ? null : Math.max(1, Math.ceil(Math.abs(remaining) / Math.abs(pace))),
+    eta: check.eta ? Math.round((check.eta.weeksLo + check.eta.weeksHi) / 2) : null,
     weeksIn: Math.max(0, Math.floor((now - startTs) / (7 * DAY))),
     bodyFat: bf,
     targetBodyFat: projectBodyFat(bf.pct, current, target),
+    state: check.state,
+    check,
     reached,
     showReached: reached && (!fits || doc.dismissedReached !== target),
     phase: { number: (doc?.history?.length ?? 0) + 1, completed: goalsReached(doc) },

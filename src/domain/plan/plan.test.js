@@ -6,6 +6,7 @@ import {
   bodyFat,
   calorieNudge,
   changeGoal,
+  acceptOutcome,
   dismissReached,
   goalView,
   goalsReached,
@@ -26,6 +27,7 @@ const DAY = 86400000;
 const NOW = new Date(2026, 10, 14, 12).getTime();
 // Dio: 175 lb at 10% body fat, lean bulk, training 5 days a week.
 const DIO = { name: 'Dio', weight: '175', height: '70', age: '25', sex: 'male', level: 'advanced', goal: 'bulk', activity: 'very_active', bfPct: 10 };
+const r = (n) => Math.round(n * 100) / 100;
 const daily = (n, start, perDay, endDaysAgo = 0) => Array.from({ length: n }, (_, i) => weightEntry(Math.round((start + perDay * i) * 100) / 100, NOW - (endDaysAgo + n - 1 - i) * DAY, `w${i}`));
 
 describe('maintenance and body fat', () => {
@@ -120,7 +122,8 @@ describe('the goal', () => {
 
   it('shows Dio’s lean bulk the way he set it up', () => {
     const v = goalView({ profile: DIO, doc: newGoal('bulk', 175, NOW), weights: [weightEntry(175, NOW, 'a')], now: NOW });
-    expect(v).toMatchObject({ goal: 'bulk', hold: false, current: 175, target: 181.4, pace: 0.4, eta: 16, progress: 0, reached: false, weeksIn: 0, status: 'not_enough_data', nudge: 0 });
+    // One weigh-in: no trend yet, so no ETA (it comes from your trend, not the planned pace).
+    expect(v).toMatchObject({ goal: 'bulk', hold: false, current: 175, recorded: 175, target: 181.4, pace: 0.4, eta: null, progress: 0, reached: false, weeksIn: 0, status: 'not_enough_data', nudge: 0, state: 'in_progress' });
     expect(v.bodyFat).toMatchObject({ pct: 10, estimated: false });
     expect(v.targetBodyFat).toBe(11.4); // 17.5 lb fat + half of 6.4 lb, over 181.4 lb
   });
@@ -133,14 +136,45 @@ describe('the goal', () => {
     expect(v.custom).toBe(false);
   });
 
-  it('tracks progress, ETA and reaching the target', () => {
+  it('tracks progress and an ETA range from the trend', () => {
     const doc = newGoal('bulk', 175, NOW - 56 * DAY);
     const mid = goalView({ profile: DIO, doc, weights: [weightEntry(178.2, NOW, 'a')], now: NOW });
-    expect(mid).toMatchObject({ progress: 50, change: 3.2, remaining: 3.2, eta: 8, weeksIn: 8, reached: false });
-    const done = goalView({ profile: DIO, doc, weights: [weightEntry(180.6, NOW, 'a')], now: NOW });
-    expect(done).toMatchObject({ reached: true, showReached: true, eta: null });
-    const put = goalView({ profile: DIO, doc: dismissReached(doc, NOW), weights: [weightEntry(180.6, NOW, 'a')], now: NOW });
+    expect(mid).toMatchObject({ progress: 50, change: 3.2, remaining: 3.2, weeksIn: 8, reached: false });
+    const trending = goalView({ profile: DIO, doc, weights: daily(28, 175.6, 0.08), now: NOW }); // ~0.56 lb a week
+    expect(trending.check.eta.weeksLo).toBeLessThanOrEqual(trending.eta);
+    expect(trending.check.eta.weeksHi).toBeGreaterThanOrEqual(trending.eta);
+  });
+
+  it('only reaches the target when the trend holds there, not on one weigh-in', () => {
+    const doc = newGoal('bulk', 175, NOW - 56 * DAY);
+    const one = goalView({ profile: DIO, doc, weights: [weightEntry(181.6, NOW, 'a')], now: NOW });
+    expect(one).toMatchObject({ state: 'pending', reached: false, showReached: false });
+    const held = daily(16, 181.5, 0.02);
+    const done = goalView({ profile: DIO, doc, weights: held, now: NOW });
+    expect(done).toMatchObject({ state: 'weight_confirmed', reached: true, showReached: true, eta: null });
+    const put = goalView({ profile: DIO, doc: dismissReached(doc, NOW), weights: held, now: NOW });
     expect(put.showReached).toBe(false);
+  });
+
+  it('completes only after a new physique scan and your review', () => {
+    const doc = newGoal('bulk', 175, NOW - 56 * DAY);
+    const held = daily(16, 181.5, 0.02);
+    const scans = [{ id: 's', ts: NOW - DAY, bodyFatPct: 12, leanLb: 160 }];
+    expect(goalView({ profile: DIO, doc, weights: held, scans, now: NOW }).state).toBe('physique_review');
+    const accepted = acceptOutcome(doc, NOW);
+    expect(accepted.accepted).toEqual({ target: 181.4, startTs: doc.startTs, ts: NOW });
+    expect(goalView({ profile: DIO, doc: accepted, weights: held, scans, now: NOW }).state).toBe('completed');
+  });
+
+  it('holiday jump: trend weight, no reached, calories held (Dio, 2026-11)', () => {
+    const doc = setTarget(newGoal('bulk', 171, NOW - 60 * DAY), 178, NOW - 60 * DAY);
+    const before = Array.from({ length: 40 }, (_, i) => weightEntry(r(171 + (60 - (42 - i)) * 0.05), NOW - (42 - i) * DAY, `s${i}`));
+    const weights = [...before, weightEntry(176.5, NOW - 2 * DAY, 'h1'), weightEntry(178.6, NOW - DAY, 'h2'), weightEntry(179, NOW, 'h3')];
+    const v = goalView({ profile: { ...DIO, weight: '179' }, doc, weights, now: NOW });
+    expect(v.recorded).toBe(179);
+    expect(v.current).toBeLessThan(175);
+    expect(v).toMatchObject({ state: 'pending', reached: false, showReached: false, nudge: 0 });
+    expect(v.check.watching).not.toBeNull();
   });
 
   it('has no target to reach for a hold goal', () => {
@@ -151,7 +185,7 @@ describe('the goal', () => {
   it('works for a cut, where the target is below the start', () => {
     const doc = newGoal('cut', 190, NOW - 28 * DAY);
     const v = goalView({ profile: { ...DIO, goal: 'cut', weight: '186' }, doc, weights: [weightEntry(186, NOW, 'a')], now: NOW });
-    expect(v).toMatchObject({ target: 178, change: -4, progress: 33, eta: 8 });
+    expect(v).toMatchObject({ target: 178, change: -4, progress: 33, eta: null });
     expect(v.targetBodyFat).toBeLessThan(v.bodyFat.pct);
   });
 });

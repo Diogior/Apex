@@ -123,3 +123,50 @@ All dashboard metrics, notifications, progress percentages, and ETAs should refe
 **Core objective:** Apex must distinguish between reaching a number on the scale and achieving the intended physique outcome. The system should prioritize sustained physiological progression over temporary numerical changes.
 
 **Validation note:** The anomaly thresholds, observation periods, and minimum logging requirements are proposed engineering defaults, not clinically validated thresholds. Evaluate and calibrate them before implementation. Verify the proposed progression rates against relevant research and individual user needs.
+
+---
+
+## Implementation (2026-12-01, approved by Dio)
+
+**Audit.** The old `goalView` set "reached" from the single latest weigh-in within 1 lb of the target (`reachedWithin`). Progress, "Now" and body fat also used that weigh-in. The ETA was the remaining weight divided by the *planned* pace. A spike at the end of the 14-day trend line read as "too fast" and could cut calories by up to 250 a day.
+
+**Engine.** `src/domain/plan/goalCheck.js`, with every threshold in `planConfig.js` under `check`. It is the only source for:
+- the goal card, goal tile and progress %
+- the ETA
+- the calorie nudge and body fat
+- the AI coach and weekly report
+
+Everything is recomputed from the logs, so late and edited weigh-ins and target changes need no special handling. Raw entries are never changed.
+
+Decisions and refinements:
+- **Calories and paces unchanged.** The % ranges only judge the trend. Each goal is judged by one range:
+  - bulk and perform: lean bulk
+  - cut and contest: standard cut
+  - maintain and lifestyle: maintenance
+  - recomp: maintenance (its weight only has to stay about level)
+- **Trend weight** is the 7-day average of settled weigh-ins, kept apart from the recorded weight. One weigh-in a day counts: the earliest.
+- **How a jump is measured.** A jump is measured against the average of the 7 days before it, not against yesterday. The elevated days of the climb within 72 hours (same direction, ≥ 1%) belong to the jump.
+- **How a jump settles.** It is watched for at least 72 hours and 3 more weigh-ins. It **returned** when the last 2 average within 1% of the earlier average; those weigh-ins stay out of the trend. Still away after 7 days, it is a **sustained weight change**, never labelled muscle, fat or water.
+- **While a jump is watched:**
+  - it is excluded from the trend, progress, ETA and the coach's numbers
+  - the calorie nudge is held at 0
+  - confidence is low
+  - confirmation is blocked
+- **Confirming the weight target.** Both averages must reach it. You need ≥ 5 of the last 7 days and ≥ 10 of 14 with a weigh-in, and no jump being watched. The 14-day rate must not exceed 1.5× the range's outer edge.
+- **After confirmation:**
+  - a new physique scan taken after the confirmation date → **Physique review**
+  - your Accept → **Completed**
+  - the review is stored as `accepted` on `apex_goal_v2` (an optional field, so older docs still work)
+- **Maintenance.** 28 days in a row with the 7-day average within ±1%, at least 4 weigh-ins in each week, and the 14-day rate within ±0.25%.
+- **Recomp.** Judged by physique scans and strength, not the scale:
+  - **Scans:** the scan nearest the goal's start against the latest, at least 14 days apart. A change under 1 point of body fat or 1.5 lb of lean mass counts as noise.
+  - **Strength:** the median change in best e1RM per lift, from the goal's first 28 days to the last 28, once the goal is 6 weeks old.
+  - **Verdict:** improving, likely improving, unclear, not improving, or not enough data.
+- **Confidence** is the weakest of three factors: weigh-in days in the last 14, the longest gap between weigh-ins, and how far readings scatter around the trend line. Weigh-in times that vary a lot add a tip to weigh in at the same time each morning.
+- **ETA.** A date range from the 14- and 28-day trends of settled weigh-ins. With only one usable trend, the range is ±25% around it. There is no ETA when the trend is too short, flat, moving away, or more than 2 years out.
+- **Tests.** `goalCheck.test.js` covers:
+  - a holiday spike, a refeed, dehydration on a cut, and a plateau
+  - genuine progress that holds, and a sustained change
+  - sparse logging, gaps and edits
+  - a target change and a phase change
+  - maintenance, recomp, confidence and the ETA

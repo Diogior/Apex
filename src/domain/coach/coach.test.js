@@ -30,10 +30,30 @@ describe('coach context', () => {
     expect(ctx).toContain('Athlete: Dio, male, 25 years old, 5\'10" (178 cm), advanced lifter.');
     expect(ctx).toContain('very active, trains 5 days a week, 75-minute sessions');
     expect(ctx).toContain('Goal: lean bulk');
-    expect(ctx).toContain('Target 181.4 lb (suggested by the app), about 11.4% body fat there. About 15 weeks to go at the planned pace.');
+    expect(ctx).toContain('Target 181.4 lb (suggested by the app), about 11.4% body fat there.');
+    expect(ctx).not.toContain('at the planned pace');
     expect(ctx).toContain('planned +0.40 lb/week; actual trend +0.30 lb/week over 14 days (6 weigh-ins); on track.');
     expect(ctx).toContain('Body fat: 10% (entered by the athlete)');
     expect(ctx).toContain('training day 3343 kcal, 196 g protein, 420 g carbs, 72 g fat; rest day 2943 kcal');
+  });
+
+  it('tells the coach about a jump being watched and never calls a pending target done', () => {
+    const check = {
+      state: 'pending',
+      eta: { weeksLo: 8, weeksHi: 12 },
+      watching: { startTs: NOW - 2 * DAY, deviationPct: 2.6, baseline: 174.1 },
+      jumps: [{ startTs: NOW - 2 * DAY, resolution: 'watching' }],
+      confidence: { level: 'low', days: 14 },
+      recomp: null,
+    };
+    const c = coachContext({ now: NOW, unit: 'lbs', profile, plan: { ...plan, adjustment: 0 }, goal: { ...goal, current: 173.8, recorded: 179, check, nudgeHeld: true } });
+    expect(c).toContain('Now 173.8 lb (7-day trend weight; last weigh-in 179 lb).');
+    expect(c).toContain('about 8–12 weeks to go');
+    expect(c).toContain('Do not tell the athlete the goal is done.');
+    expect(c).toContain('+2.6% against the earlier average of 174.1 lb) is still being watched');
+    expect(c).toContain("Don't call it fat, muscle or water");
+    expect(c).toContain('Confidence in the weight trend: low');
+    expect(c).toContain('Calories are held as planned this week');
   });
 
   it('includes your logs: top sets, food average, check-in and scan', () => {

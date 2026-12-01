@@ -71,6 +71,36 @@ function load(kg, unit) {
   const v = unit === 'kg' ? kg : kg * LB_PER_KG;
   return `${Math.round(v * 2) / 2} ${unit === 'kg' ? 'kg' : 'lb'}`;
 }
+const STATE_WORDS = {
+  in_progress: 'Status: in progress.',
+  approaching: 'Status: approaching the target (7-day average within 1%).',
+  pending: 'Status: target reached on the scale but not confirmed yet; the 7- and 14-day averages and steady weigh-ins have to hold there first. Do not tell the athlete the goal is done.',
+  weight_confirmed: 'Status: weight target confirmed by the 7- and 14-day averages. The physique outcome is unverified until a new physique scan and the athlete’s own review.',
+  physique_review: 'Status: weight target confirmed and a new physique scan is in; waiting for the athlete to review and accept the outcome.',
+  completed: 'Status: goal completed: weight confirmed and the physique outcome reviewed and accepted by the athlete.',
+};
+const RECOMP_WORDS = { improving: 'improving', likely_improving: 'likely improving', unclear: 'unclear so far', not_improving: 'not improving', not_enough_data: 'not enough scans or lifts yet to judge' };
+
+/** What the validation engine found, for the coach: jumps being watched, confidence, recomp evidence. */
+function checkLines(ck, unit) {
+  const out = [];
+  const w = ck.watching;
+  if (w) out.push(`A weigh-in jump since ${dayLabel(w.startTs)} (${w.deviationPct > 0 ? '+' : ''}${w.deviationPct}% against the earlier average of ${bodyWeight(w.baseline, unit)}) is still being watched. It is left out of the trend weight, progress, the ETA and calorie changes. Don't call it fat, muscle or water; wait to see whether it settles.`);
+  for (const j of ck.jumps ?? []) {
+    if (j.resolution === 'sustained') out.push(`A jump on ${dayLabel(j.startTs)} stayed for a week: treated as a sustained weight change, cause not known.`);
+    if (j.resolution === 'returned') out.push(`A jump on ${dayLabel(j.startTs)} went back to the earlier trend, so it was temporary and is left out of the trend.`);
+  }
+  out.push(`Confidence in the weight trend: ${ck.confidence.level} (${ck.confidence.days} weigh-in days in the last 14).`);
+  if (ck.recomp) {
+    const r = ck.recomp;
+    const bits = [`Recomp, judged by body composition and strength rather than the scale: ${RECOMP_WORDS[r.verdict]}.`];
+    if (r.bodyComp) bits.push(`Physique scans: body fat ${r.bodyComp.from.bodyFatPct}% to ${r.bodyComp.to.bodyFatPct}%, lean mass ${signed(r.bodyComp.leanChangeLb)} lb (photo estimates, not measurements).`);
+    if (r.strength) bits.push(`Best e1RM across ${r.strength.lifts} lifts: ${signed(r.strength.changePct)}% since the goal started.`);
+    out.push(bits.join(' '));
+  }
+  return out;
+}
+
 const heightWords = (inches) => {
   const n = Number(inches);
   if (!n) return null;
@@ -116,13 +146,16 @@ export function coachContext(d) {
   if (life.length) lines.push(`Lifestyle: ${life.join(', ')}.`);
 
   if (goal) {
-    const g = [`Goal: ${GOAL_WORDS[goal.goal] ?? goal.goal}, started ${dayLabel(goal.start.ts)} at ${bodyWeight(goal.start.weight, unit)}. Now ${bodyWeight(goal.current, unit)}.`];
+    const ck = goal.check;
+    const now7 = goal.recorded != null && goal.recorded !== goal.current ? ` (7-day trend weight; last weigh-in ${bodyWeight(goal.recorded, unit)})` : '';
+    const g = [`Goal: ${GOAL_WORDS[goal.goal] ?? goal.goal}, started ${dayLabel(goal.start.ts)} at ${bodyWeight(goal.start.weight, unit)}. Now ${bodyWeight(goal.current, unit)}${now7}.`];
     if (!goal.hold) {
       g.push(`Target ${bodyWeight(goal.target, unit)} (${goal.custom ? 'set by the athlete' : 'suggested by the app'}), about ${goal.targetBodyFat}% body fat there.`);
-      if (goal.eta) g.push(`About ${goal.eta} week${goal.eta === 1 ? '' : 's'} to go at the planned pace.`);
-      if (goal.reached) g.push('The target has been reached.');
+      if (ck?.eta) g.push(`At the current trend, about ${ck.eta.weeksLo}–${ck.eta.weeksHi} weeks to go.`);
     }
-    lines.push(g.join(' '));
+    if (ck?.state) g.push(STATE_WORDS[ck.state] ?? '');
+    lines.push(g.filter(Boolean).join(' '));
+    if (ck) lines.push(...checkLines(ck, unit));
     const trend = goal.trend?.rate != null ? `actual trend ${rate(goal.trend.rate, unit)} over ${goal.trend.spanDays} days (${goal.trend.count} weigh-ins)` : `${goal.trend?.count ?? 0} weigh-ins so far`;
     lines.push(`Weight pace: planned ${goal.hold ? 'steady weight' : rate(goal.pace, unit)}; ${trend}; ${PACE_WORDS[goal.status] ?? goal.status}.`);
   }
@@ -133,6 +166,7 @@ export function coachContext(d) {
     if (plan.cycling) lines.push(`Daily targets: training day ${macros(plan.train)}; rest day ${macros(plan.rest)}.`);
     else lines.push(`Daily target: ${macros(plan.train)}.`);
     if (plan.adjustment) lines.push(`This week the app moved calories ${signed(plan.adjustment, 0)} kcal a day because the weight trend is off pace.`);
+    else if (goal?.nudgeHeld) lines.push('Calories are held as planned this week while a weigh-in jump is being watched.');
   }
 
   if (program) lines.push(`Program: ${program.name}, ${program.phase} phase, week ${program.week} of ${program.weeks}.${program.today ? ` Today: ${program.today}.` : ''}`);

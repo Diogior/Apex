@@ -571,14 +571,56 @@ export type PlanTargets = {
 };
 export type GoalPhase = { goal: PlanGoal; startTs: number; startWeight: number; targetWeight: number; endTs: number; endWeight: number; outcome: 'completed' | 'revised' };
 /** The stored goal (apex_goal_v2): when it started and at what weight, and your own target if you set one. */
-export type GoalDoc = { v: 2; goal: PlanGoal; startTs: number; startWeight: number; targetWeight: number | null; dismissedReached: number | null; history: GoalPhase[]; updatedAt: number };
+export type GoalDoc = {
+  v: 2;
+  goal: PlanGoal;
+  startTs: number;
+  startWeight: number;
+  targetWeight: number | null;
+  dismissedReached: number | null;
+  /** Your review of the physique outcome, for this goal and target (added with goal validation; older docs lack it). */
+  accepted?: { target: number; startTs: number; ts: number } | null;
+  history: GoalPhase[];
+  updatedAt: number;
+};
+export type GoalState = 'in_progress' | 'approaching' | 'pending' | 'weight_confirmed' | 'physique_review' | 'completed';
+export type WeightJump = { startTs: number; day: string; baseline: number; lb: number; deviationPct: number; direction: 'up' | 'down'; resolution: 'watching' | 'returned' | 'sustained'; resolvedTs: number | null; weighInsSince: number; watchUntil: number };
+export type RecompVerdict = 'improving' | 'likely_improving' | 'unclear' | 'not_improving' | 'not_enough_data';
+/** The goal validation engine's answer (src/domain/plan/goalCheck.js). */
+export type GoalCheck = {
+  kind: 'weight' | 'hold' | 'recomp';
+  state: GoalState;
+  recorded: { lb: number; ts: number } | null;
+  trendWeight: number | null;
+  average7: { lb: number | null; days: number };
+  average14: { lb: number | null; days: number };
+  loggedDays: { d7: number; d14: number };
+  rate: { lbWeek: number; pctWeek: number | null; range: [number, number]; verdict: 'within' | 'below' | 'above' | null; tooFast: boolean } | null;
+  watching: WeightJump | null;
+  jumps: WeightJump[];
+  confidence: { level: 'low' | 'moderate' | 'high'; reasons: string[]; days: number; maxGapDays: number; scatterPct: number | null; tip: 'same_time' | null };
+  checks: { average7: boolean; average14: boolean; logging: boolean; settled: boolean; pace: boolean; loggedNeeded: { d7: number; d14: number } } | null;
+  confirmedSince: number | null;
+  physique: { scan: { id?: string; ts: number; bodyFatPct: number; leanLb?: number } | null; outcome: 'verified' | 'unverified' };
+  holdDays: { days: number; needed: number; steady: boolean } | null;
+  recomp: {
+    verdict: RecompVerdict;
+    bodyComp: { from: { ts: number; bodyFatPct: number; leanLb: number }; to: { ts: number; bodyFatPct: number; leanLb: number }; bodyFatChange: number; leanChangeLb: number } | null;
+    strength: { changePct: number; lifts: number } | null;
+  } | null;
+  eta: { weeksLo: number; weeksHi: number; fromTs: number; toTs: number } | null;
+  etaReason: 'reached' | 'not_enough_data' | 'moving_away' | 'stalled' | 'too_far' | null;
+};
 export type PaceStatus = 'on_track' | 'too_slow' | 'too_fast' | 'wrong_way' | 'drifting_up' | 'drifting_down' | 'not_enough_data';
 export type WeightTrend = { rate: number | null; count: number; spanDays: number; paceReady: boolean; adjustReady: boolean };
 export type GoalView = {
   goal: PlanGoal;
   hold: boolean;
   start: { ts: number; weight: number };
+  /** Trend weight: the 7-day average of settled weigh-ins. */
   current: number;
+  /** Your last weigh-in as recorded. */
+  recorded: number | null;
   target: number;
   suggested: number;
   custom: boolean;
@@ -587,6 +629,8 @@ export type GoalView = {
   trend: WeightTrend;
   status: PaceStatus;
   nudge: number;
+  /** A weigh-in jump is being watched, so this week's calorie change is held at zero. */
+  nudgeHeld: boolean;
   progress: number | null;
   change: number;
   remaining: number;
@@ -594,13 +638,17 @@ export type GoalView = {
   weeksIn: number;
   bodyFat: BodyFat;
   targetBodyFat: number;
+  state: GoalState;
+  check: GoalCheck;
+  /** The weight target is confirmed (weight_confirmed or later). */
   reached: boolean;
   showReached: boolean;
   phase: { number: number; completed: number };
 };
 export const PLAN_CONFIG = planEngine.PLAN_CONFIG as { dailyDelta: Record<PlanGoal, number>; weeklyPace: Record<PlanGoal, number>; phaseWeeks: Record<PlanGoal, number>; maxDayGap: number; [key: string]: unknown };
 export const planTargets = planEngine.planTargets as (profile: EngineUser, opts?: { weightLb?: number; daysPerWeek?: number; adjustment?: number }) => PlanTargets | null;
-export const goalView = planEngine.goalView as (a: { profile: EngineUser; doc: GoalDoc | null; weights: WeightEntry[]; now: number }) => GoalView;
+export const goalView = planEngine.goalView as (a: { profile: EngineUser; doc: GoalDoc | null; weights: WeightEntry[]; scans?: { id?: string; ts: number; bodyFatPct: number; leanLb?: number }[]; records?: RecordLike[]; now: number }) => GoalView;
+export const acceptOutcome = planEngine.acceptOutcome as (doc: GoalDoc, now: number) => GoalDoc;
 export const newGoal = planEngine.newGoal as (goal: string, weightLb: number, now: number) => GoalDoc;
 export const changeGoal = planEngine.changeGoal as (doc: GoalDoc, goal: string, weightLb: number, outcome: 'completed' | 'revised', now: number) => GoalDoc;
 export const setGoalTarget = planEngine.setTarget as (doc: GoalDoc, lb: number | null, now: number) => GoalDoc;

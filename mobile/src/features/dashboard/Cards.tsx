@@ -8,6 +8,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, CardTitle, haptics, Icon, Text } from '@/ui';
 import { changeText, unitLabel, volumeShort } from './format';
+import { stateShort } from './GoalStatus';
 import { Bar } from './Stats';
 import { useNow } from './useNow';
 import type { DashboardData } from './useDashboard';
@@ -225,7 +226,8 @@ export function GoalTile({ goal, unit }: { goal: GoalData; unit: WeightUnit }) {
   const { c } = useTheme();
   const v = goal.view;
   const w = `${toDisplay(v.target, unit)} ${unitLabel(unit)}`;
-  const pace = v.reached || v.showReached ? { text: 'Target reached', tint: 'green' as const } : paceShort(v.status);
+  // The goal's state first (confirmed, checking, a jump being watched), then the pace.
+  const pace = stateShort(v) ?? paceShort(v.status);
   const color = { green: c.accentGreen, yellow: c.accentYellow, danger: c.danger, muted: c.textMuted }[pace.tint];
   return (
     <Card
@@ -235,14 +237,14 @@ export function GoalTile({ goal, unit }: { goal: GoalData; unit: WeightUnit }) {
       <CardTitle title="Goal" chevron />
       <View style={{ gap: 2 }}>
         <Text variant="stat" numberOfLines={1}>
-          {v.hold ? 'Hold' : v.progress !== null ? `${v.progress}%` : '—'}
+          {v.hold ? 'Hold' : v.check.kind === 'recomp' ? 'Recomp' : v.progress !== null ? `${v.progress}%` : '—'}
         </Text>
         <Text variant="caption" tone="secondary" numberOfLines={1}>
-          {v.hold ? `at ${w}` : `of the way to ${w}`}
+          {v.hold ? `at ${w}` : v.check.kind === 'recomp' ? 'scans and lifts' : `of the way to ${w}`}
         </Text>
       </View>
       <View style={{ gap: space.sm }}>
-        {!v.hold ? <Bar fraction={(v.progress ?? 0) / 100} color={v.reached ? c.accentGreen : c.accentPurple} height={6} /> : null}
+        {!v.hold && v.check.kind !== 'recomp' ? <Bar fraction={(v.progress ?? 0) / 100} color={v.reached ? c.accentGreen : c.accentPurple} height={6} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />
           <Text variant="caption" color={pace.tint === 'muted' ? c.textSecondary : color} numberOfLines={1} style={{ flexShrink: 1 }}>

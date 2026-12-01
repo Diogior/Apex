@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { kv } from '@/data/kv';
-import { changeGoal, dismissReached, newGoal, setGoalTarget, type GoalDoc } from '@/domain';
+import { acceptOutcome, changeGoal, dismissReached, newGoal, setGoalTarget, type GoalDoc } from '@/domain';
 
 // Your goal: when it started, at what weight, your own target if you set one, and the goals before it.
 // The goal itself (lean bulk, cut…) is the one you picked in onboarding; this only remembers the journey.
@@ -58,4 +58,10 @@ export function setTarget(lb: number | null) {
 export function putReachedAway() {
   const doc = useGoalStore.getState().doc;
   if (doc) useGoalStore.getState().set(dismissReached(doc, Date.now()));
+}
+
+/** You reviewed the physique outcome and accept it: the goal is completed. */
+export function acceptGoalOutcome() {
+  const doc = useGoalStore.getState().doc;
+  if (doc) useGoalStore.getState().set(acceptOutcome(doc, Date.now()));
 }

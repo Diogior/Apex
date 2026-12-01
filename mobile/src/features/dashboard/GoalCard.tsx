@@ -9,6 +9,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Button, Card, CardTitle, Icon, StatCell, Text } from '@/ui';
 import { changeText, unitLabel } from './format';
+import { etaText, GoalStatus } from './GoalStatus';
 import { Bar } from './Stats';
 import type { GoalData } from './useGoal';
 
@@ -40,6 +41,7 @@ function statusText(status: PaceStatus, pace: number): string {
 
 /** Why calories moved this week, or why they didn't. */
 function nudgeText(v: GoalView): string {
+  if (v.nudgeHeld) return 'A weigh-in jump is being watched, so calories stay as planned until it settles.';
   if (v.nudge > 0) return v.pace > 0 ? 'You are gaining slower than your pace, so there is a little more food.' : 'You are losing faster than your pace, so there is a little more food.';
   if (v.nudge < 0) return v.pace > 0 ? 'You are gaining faster than your pace, so there is a little less food.' : v.pace < 0 ? 'You are losing slower than your pace, so there is a little less food.' : 'Your weight is drifting up, so there is a little less food.';
   if (v.status === 'on_track') return 'Your pace is on track.';
@@ -85,20 +87,26 @@ export function GoalCard({ goal, unit, onChangeTarget }: { goal: GoalData; unit:
         <Text variant="caption" tone="secondary">
           {v.hold ? `Within about ${toDisplay(1, unit)} ${lbl} either way` : v.custom ? 'Your target' : `${Number(PLAN_CONFIG.phaseWeeks[v.goal])} weeks at ${changeText(v.pace, unit)} a week`}
         </Text>
+        {/* Recorded weight and trend weight are kept apart: one heavy morning doesn't move the goal. */}
+        <Text variant="caption" tone="secondary" accessibilityLabel={`Trend weight ${w(v.current)}${v.recorded != null && v.recorded !== v.current ? `, last weigh-in ${w(v.recorded)}` : ''}`}>
+          {`Trend ${w(v.current)}${v.recorded != null && v.recorded !== v.current ? ` · last weigh-in ${w(v.recorded)}` : ''}`}
+        </Text>
         {!v.hold && v.progress !== null ? (
-          <View style={{ gap: 6 }} accessible accessibilityLabel={`${v.progress} percent of the way. ${v.eta ? `About ${v.eta} weeks to go.` : ''}`}>
+          <View style={{ gap: 6 }} accessible accessibilityLabel={`${v.progress} percent of the way. ${etaText(v)}`}>
             <Bar fraction={v.progress / 100} color={v.reached ? c.accentGreen : c.accentPurple} height={10} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text variant="caption" tone="secondary">
                 {changeText(v.change, unit)} of {changeText(total, unit)} · {v.progress}%
               </Text>
               <Text variant="caption" tone="secondary">
-                {v.reached ? 'Target reached' : v.eta ? `About ${v.eta} ${v.eta === 1 ? 'week' : 'weeks'} to go` : ''}
+                {v.reached ? 'Target confirmed' : etaText(v)}
               </Text>
             </View>
           </View>
         ) : null}
       </View>
+
+      <GoalStatus v={v} unit={unit} onAccept={goal.acceptOutcome} />
 
       {/* Pace and body fat as a 2×2 grid with hairline rules: no boxes inside the card. */}
       <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
@@ -156,9 +164,9 @@ export function GoalCard({ goal, unit, onChangeTarget }: { goal: GoalData; unit:
       {v.showReached ? (
         <View style={{ backgroundColor: c.surface2, borderRadius: radius.chip, padding: space.md, gap: space.sm }}>
           <Text variant="label" color={c.accentGreen}>
-            Target reached
+            {v.state === 'completed' ? 'Goal completed' : 'What next'}
           </Text>
-          <Text variant="body">You made it to {w(v.target)}. Hold it, keep going with a new target, or pick a new goal.</Text>
+          <Text variant="body">Your trend has held at {w(v.target)}. Hold it, keep going with a new target, or pick a new goal.</Text>
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button label="Maintain" size="md" onPress={goal.goMaintain} />
             <Button

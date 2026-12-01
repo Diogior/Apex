@@ -4,19 +4,31 @@ import { goalView, planTargets, type EngineUser, type GoalView, type PlanTargets
 import { useNow } from '@/features/dashboard/useNow';
 import { useRebound } from '@/features/rebound/useRebound';
 import { useGoalStore } from '@/state/goal';
+import { useLegacyStore } from '@/state/legacy';
+import { useScans } from '@/state/physique';
 import { engineUser, useProfileStore } from '@/state/profile';
+import { useSessionStore } from '@/state/session';
 import { useWeightEntries } from '@/state/weight';
 
 // Your plan on the phone: one place that turns your onboarding answers and weigh-ins into the goal and the daily
 // targets, so plan-ready, the macro bar, the meal planner, the Dashboard and Profile always show the same numbers.
 
-/** The goal as the Dashboard shows it: target, pace, ETA, body fat, and this week's calorie nudge. */
+/**
+ * The goal as the Dashboard shows it: target, trend weight, state, ETA, body fat, and this week's calorie nudge. Judged
+ * by the one validation engine from your weigh-ins, physique scans and (for a recomp) your lifts.
+ */
 export function useGoalView(): GoalView {
   const web = useProfileStore((s) => s.web);
   const doc = useGoalStore((s) => s.doc);
   const weights = useWeightEntries();
+  const scans = useScans();
+  const history = useSessionStore((s) => s.history);
+  const legacy = useLegacyStore((s) => s.records);
   const now = useNow();
-  return useMemo(() => goalView({ profile: engineUser(web) as EngineUser, doc, weights, now }), [web, doc, weights, now]);
+  return useMemo(
+    () => goalView({ profile: engineUser(web) as EngineUser, doc, weights, scans, records: [...history, ...legacy], now }),
+    [web, doc, weights, scans, history, legacy, now],
+  );
 }
 
 /**
