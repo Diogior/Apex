@@ -51,6 +51,12 @@
       "typedRoutes": true,
       "reactCompiler": true
     },
-    "backgroundColor": "#0B0B0B"
+    "backgroundColor": "#0B0B0B",
+    "extra": {
+      "eas": {
+        "projectId": "15a6081f-acec-45a6-9b6d-6811cb88bf8d"
+      }
+    },
+    "owner": "dio_http"
   }
 }
