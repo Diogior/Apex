@@ -26,7 +26,23 @@ export { e1rm };
 
 export type Unit = 'kg' | 'lbs';
 export type Field = 'reps' | 'weight';
-export type SetLog = { reps: string; weight: string; done: boolean; /** A warm-up the user chose not to do. */ skipped?: boolean };
+export type SetLog = {
+  reps: string;
+  weight: string;
+  done: boolean;
+  /** A warm-up the user chose not to do. */
+  skipped?: boolean;
+  /** Reps left in reserve, pre-filled with the prescription when the set is logged. */
+  rir?: number;
+  /** The user tapped an RIR chip (rather than leaving the pre-filled target). */
+  rirRated?: boolean;
+  /** Lengthened partial reps done after the full reps. */
+  partials?: number;
+};
+/** "Still sore from last time?": not at all, a bit, yes. */
+export type Soreness = 0 | 1 | 2;
+/** How the warm-ups felt today. */
+export type Readiness = 'easy' | 'normal' | 'heavy';
 /** The second exercise of a superset row nested under a set. */
 export type Partner = { exerciseId: string; name: string; primary: string; equipmentType?: string };
 export type SessionSet = PrescribedSet & {
@@ -80,9 +96,29 @@ export type Session = {
   /** The once-per-session general warm-up (§4.1) and whether it's ticked. */
   generalWarmup?: string;
   warmupDone?: boolean;
+  /** The logged set whose RIR chips are open. */
+  rating?: SetRef | null;
+  /** Muscles to ask "still sore?" about at the start (trained recently). */
+  soreAsk?: string[];
+  soreness?: Record<string, Soreness>;
+  /** The soreness card was answered or skipped. */
+  soreDone?: boolean;
+  readiness?: Readiness;
+  /** The user took the lighter version after heavy warm-ups. */
+  lighter?: boolean;
 };
 
-export type HistorySet = { type: SetType; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean };
+export type HistorySet = {
+  type: SetType;
+  kind?: string;
+  reps: number;
+  weightKg: number;
+  techniqueStandard?: boolean;
+  /** Reps in reserve; `rirRated` when the user picked it rather than keeping the target. */
+  rir?: number;
+  rirRated?: boolean;
+  partialReps?: number;
+};
 export type HistoryExercise = {
   exerciseId: string;
   /** Superset partner rows: the exercise they were nested under. */
@@ -104,6 +140,10 @@ export type WorkoutRecord = {
   durationSec: number;
   effort: number | null;
   exercises: HistoryExercise[];
+  /** Start-of-session check-ins (roadmap T1, G5). */
+  soreness?: Record<string, Soreness>;
+  readiness?: Readiness;
+  lighter?: boolean;
 };
 
 const LB_PER_KG = 2.20462;
@@ -147,6 +187,7 @@ export function createSession(
     restPausedLeft: null,
     generalWarmup: day.warmup?.text,
     warmupDone: false,
+    soreAsk: sorenessMuscles(series, opts.history ?? [], now),
   };
   const session = opts.history?.length ? realWarmups(base, opts.history, opts.unit ?? 'kg') : base;
   return { ...session, cursor: setOrder(session)[0] ?? null };
@@ -285,17 +326,151 @@ export function logSet(s: Session, ref: SetRef, now: number, opts: { autoRest?: 
   let next = mapSet(s, ref, (x) => ({
     ...x,
     // Logging a skipped warm-up means it was done after all.
-    log: { done: true, reps: x.log.reps || defaultReps(x.reps), weight: x.log.weight || opts.suggestedWeight || '' },
+    log: {
+      done: true,
+      reps: x.log.reps || defaultReps(x.reps),
+      weight: x.log.weight || opts.suggestedWeight || '',
+      ...(rirOf(x) !== undefined && { rir: rirOf(x) }),
+      ...(x.log.rirRated && { rirRated: true }),
+      ...(x.log.partials !== undefined && { partials: x.log.partials }),
+    },
   }));
   const restMs = (opts.autoRest ?? true) ? set.restSec * 1000 : 0;
   const rest = restMs > 0 ? { after: ref, endsAt: now + restMs, total: set.restSec } : null;
-  next = { ...next, rest, restPausedLeft: rest && s.pausedAt ? restMs : null };
+  next = { ...next, rest, restPausedLeft: rest && s.pausedAt ? restMs : null, rating: rateable(set) ? ref : null };
   return { ...next, cursor: nextOpen(next, ref) };
 }
 
 export function unlogSet(s: Session, ref: SetRef): Session {
   const next = mapSet(s, ref, (x) => ({ ...x, log: { ...x.log, done: false } }));
-  return { ...next, cursor: ref, rest: sameRef(s.rest?.after, ref) ? null : s.rest, restPausedLeft: sameRef(s.rest?.after, ref) ? null : s.restPausedLeft };
+  return {
+    ...next,
+    cursor: ref,
+    rest: sameRef(s.rest?.after, ref) ? null : s.rest,
+    restPausedLeft: sameRef(s.rest?.after, ref) ? null : s.restPausedLeft,
+    rating: sameRef(s.rating, ref) ? null : s.rating,
+  };
+}
+
+// ── Check-ins: reps in reserve, partials, soreness, readiness (roadmap T1) ───
+
+/** Working sets get an RIR rating; warm-ups, drop sets, rest-pause and timed holds don't. */
+export const rateable = (set: PrescribedSet) => set.type === 'WRK' && (set.reps === 'AMRAP' || !('seconds' in set.reps));
+
+/** The RIR a set is logged with: what the user picked, else the prescription (rated sets only). */
+const rirOf = (x: SessionSet) => x.log.rir ?? (rateable(x) ? x.rir : undefined);
+
+/** "2", or "4+" for the last RIR choice. */
+export function rirText(n: number): string {
+  const top = TRAINING_CONFIG.checkIns.rirChoices.at(-1) ?? 4;
+  return n >= top ? `${top}+` : String(n);
+}
+
+/** Lengthened-partial sets get a partial-reps counter. */
+export const takesPartials = (set: { kind?: string }) => set.kind === 'lengthenedPartial';
+
+/** Open (or close, with null) the RIR chips under a logged set. */
+export const openRating = (s: Session, ref: SetRef | null): Session => ({ ...s, rating: ref });
+
+/** Record the reps left in reserve on a logged set. Picking closes the chips unless the set also takes partials. */
+export function setRir(s: Session, ref: SetRef, rir: number): Session {
+  const next = mapSet(s, ref, (x) => ({ ...x, log: { ...x.log, rir, rirRated: true } }));
+  const set = getSet(s, ref);
+  return { ...next, rating: set && takesPartials(set) ? s.rating : null };
+}
+
+export function setPartials(s: Session, ref: SetRef, n: number): Session {
+  return mapSet(s, ref, (x) => ({ ...x, log: { ...x.log, partials: Math.max(0, Math.min(20, Math.round(n))) } }));
+}
+
+/**
+ * Muscles worth asking "still sore?" about: today's main targets that were trained in a
+ * finished workout within the look-back window (G5, Israetel's next-session check).
+ */
+export function sorenessMuscles(series: SessionSeries[], history: WorkoutRecord[], now: number): string[] {
+  const today = [...new Set(series.flatMap((x) => x.exercises.filter((ex) => ex.sets.some((set) => set.type === 'WRK')).map((ex) => ex.primary)))];
+  const since = now - TRAINING_CONFIG.checkIns.sorenessLookbackDays * 86400000;
+  const recent = new Set(
+    history.filter((r) => r.ts >= since && r.ts <= now).flatMap((r) => r.exercises.filter((ex) => ex.sets.some((x) => x.type !== 'WRM')).map((ex) => ex.primary)),
+  );
+  return today.filter((m) => recent.has(m));
+}
+
+/** Answer the soreness question for one muscle; the card closes once every muscle has an answer. */
+export function setSoreness(s: Session, muscle: string, level: Soreness): Session {
+  const soreness = { ...s.soreness, [muscle]: level };
+  const all = (s.soreAsk ?? []).every((m) => soreness[m] !== undefined);
+  return { ...s, soreness, soreDone: all || s.soreDone };
+}
+
+export const skipSoreness = (s: Session): Session => ({ ...s, soreDone: true });
+
+/**
+ * Where to ask "how did the warm-ups feel?": under the last warm-up of the first exercise
+ * that has warm-ups, once they're all logged or skipped and at least one was done.
+ */
+export function readinessAt(s: Session): SetRef | null {
+  if (s.readiness) return null;
+  for (const series of s.series) {
+    for (const ex of series.exercises) {
+      const warm = ex.sets.map((x, i) => ({ x, i })).filter(({ x }) => x.type === 'WRM');
+      if (!warm.length) continue;
+      const finished = warm.every(({ x }) => x.log.done || x.log.skipped);
+      if (!finished || !warm.some(({ x }) => x.log.done)) return null;
+      const last = [...warm].reverse().find(({ x }) => !x.log.skipped);
+      return last ? { uid: ex.uid, set: last.i } : null;
+    }
+  }
+  return null;
+}
+
+export const setReadiness = (s: Session, readiness: Readiness): Session => ({ ...s, readiness });
+
+/**
+ * The lighter version of today after heavy warm-ups (Helms): drop one working set still to
+ * do from each exercise that has two or more (keeping top sets and partial-rep sets), and add
+ * one rep in reserve to the working sets still to do.
+ */
+export function lighten(s: Session): Session {
+  const { dropSets, addRIR, maxRIR } = TRAINING_CONFIG.checkIns.lighter;
+  const removed: Record<string, number[]> = {};
+  const series = s.series.map((group) => ({
+    ...group,
+    exercises: group.exercises.map((ex) => {
+      const drop: number[] = [];
+      for (let k = 0; k < dropSets; k++) {
+        const left = ex.sets.filter((x, j) => isOwnWork(x) && !drop.includes(j));
+        if (left.length < 2) break;
+        const i = lastIndex(ex.sets, (x) => {
+          const j = ex.sets.indexOf(x);
+          return isOwnWork(x) && !drop.includes(j) && !x.log.done && x.kind !== 'topSet' && !takesPartials(x) && !(ex.sets[j + 1] && isNested(ex.sets[j + 1]));
+        });
+        if (i === -1) break;
+        drop.push(i);
+      }
+      removed[ex.uid] = drop;
+      const sets = ex.sets
+        .filter((_, j) => !drop.includes(j))
+        .map((x) => (x.type === 'WRK' && !x.log.done && x.rir !== undefined ? { ...x, rir: Math.min(maxRIR, Math.max(x.rir, x.rir + addRIR)) } : x));
+      return { ...ex, sets };
+    }),
+  }));
+  // Sets were removed, so re-point the cursor, rest timer and open chips.
+  const remap = (r: SetRef | null | undefined): SetRef | null => {
+    if (!r) return null;
+    const gone = removed[r.uid] ?? [];
+    if (gone.includes(r.set)) return null;
+    return { uid: r.uid, set: r.set - gone.filter((j) => j < r.set).length };
+  };
+  const next: Session = { ...s, series, lighter: true };
+  const restRef = remap(s.rest?.after);
+  return {
+    ...next,
+    cursor: remap(s.cursor) ?? nextOpen(next, null),
+    rest: s.rest && restRef ? { ...s.rest, after: restRef } : null,
+    restPausedLeft: s.rest && restRef ? s.restPausedLeft : null,
+    rating: remap(s.rating),
+  };
 }
 
 /** Previous/next control: step through the performing order, logged or not. */
@@ -659,6 +834,9 @@ const toHistorySet = (x: SessionSet, unit: Unit): HistorySet => ({
   weightKg: Math.round(toKg(Number(x.log.weight) || 0, unit) * 100) / 100,
   // COACH DECISION: every logged set meets the standard until the logger gets a toggle.
   techniqueStandard: true,
+  ...(x.log.rir !== undefined && { rir: x.log.rir }),
+  ...(x.log.rirRated && { rirRated: true }),
+  ...(x.log.partials ? { partialReps: x.log.partials } : {}),
 });
 
 /**
@@ -708,7 +886,20 @@ export function toRecord(s: Session, now: number, effort: number | null, unit: U
     if (have) have.sets = [...have.sets, ...ex.sets];
     else exercises.push(ex);
   }
-  return { id: `w${now}`, ref: s.id, ts: now, title: s.title, context: s.context, durationSec: elapsedSec(s, now), effort, exercises };
+  const soreness = s.soreness && Object.keys(s.soreness).length ? s.soreness : undefined;
+  return {
+    id: `w${now}`,
+    ref: s.id,
+    ts: now,
+    title: s.title,
+    context: s.context,
+    durationSec: elapsedSec(s, now),
+    effort,
+    exercises,
+    ...(soreness && { soreness }),
+    ...(s.readiness && { readiness: s.readiness }),
+    ...(s.lighter && { lighter: true }),
+  };
 }
 
 export type PR = { name: string; e1rmKg: number; previousKg: number; weightKg: number; reps: number };

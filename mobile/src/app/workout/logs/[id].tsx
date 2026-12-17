@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getExercise } from '@/domain';
 import { findLogRecord, logStats } from '@/features/history/logs';
-import { effortLabel, findPRs, formatWeight, fromKg, setLabel, type WorkoutRecord } from '@/features/session/logic';
+import { effortLabel, findPRs, formatWeight, fromKg, rirText, setLabel, type WorkoutRecord } from '@/features/session/logic';
 import { useLegacyStore } from '@/state/legacy';
 import { useSessionStore } from '@/state/session';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -117,7 +117,7 @@ export default function LogDetail() {
                         {`Set ${j + 1}${['DS', 'RP', 'BO'].includes(setLabel(s)) ? ` · ${setLabel(s)}` : ''}`}
                       </Text>
                       <Text variant="caption">
-                        {`${s.reps} × ${w(s.weightKg)} ${unit}`}
+                        {`${s.reps}${s.partialReps ? ` + ${s.partialReps} partials` : ''} × ${w(s.weightKg)} ${unit}${s.rirRated && s.rir !== undefined ? ` · ${rirText(s.rir)} RIR` : ''}`}
                       </Text>
                     </View>
                   ))}

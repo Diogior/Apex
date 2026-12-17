@@ -91,7 +91,7 @@ describe('logging', () => {
   it('fills blank reps from the bottom of the range and the weight from the suggestion', () => {
     const s = logSet(fresh(), { uid: 'e0', set: 1 }, 2_000, { suggestedWeight: '60' });
     const set = s.series[0].exercises[0].sets[1];
-    expect(set.log).toEqual({ done: true, reps: '6', weight: '60' });
+    expect(set.log).toEqual({ done: true, reps: '6', weight: '60', rir: 2 });
   });
 
   it('keeps typed values and starts the set’s rest, then moves to the next open set', () => {

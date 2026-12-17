@@ -208,6 +208,7 @@ export const TRAINING_CONFIG = engine.TRAINING_CONFIG as {
   effort: { backOffLoadPct: number };
   rest: { myoRep: number; dropSet: number };
   techniques: { dropSet: { loadDrop: number } };
+  checkIns: { rirChoices: number[]; sorenessLookbackDays: number; lighter: { dropSets: number; addRIR: number; maxRIR: number } };
 };
 /** The built-in catalogue followed by your own exercises. */
 export const allExercises = engine.allExercises as () => CatalogExercise[];

@@ -15,7 +15,10 @@ import {
   findExercise,
   getSet,
   isModified,
+  lighten,
   logSet,
+  openRating,
+  readinessAt,
   moveCursor,
   needsReps,
   partnerFor,
@@ -30,6 +33,11 @@ import {
   setFeedback,
   setNote,
   setOrder,
+  setPartials,
+  setReadiness,
+  setRir,
+  setSoreness,
+  skipSoreness,
   skipRest,
   suggestFor,
   swapExercise,
@@ -38,11 +46,13 @@ import {
   totals,
   unlogSet,
   type Field,
+  type Readiness,
   type Session,
   type SetRef,
   type Summary,
 } from '@/features/session/logic';
 import { FinishSheet, HistorySheet, InfoSheet, NotesSheet, RearrangeSheet, SettingsSheet, SwapSheet, TipSheet, formatClock } from '@/features/session/SessionSheets';
+import { SorenessCard } from '@/features/session/CheckIns';
 import { WarmupRow, feedbackHistory } from '@/features/session/Feedback';
 import { shouldSuggestSwap } from '@/domain';
 import type { Editing } from '@/features/session/SetTable';
@@ -233,6 +243,24 @@ export default function SessionScreen() {
       },
     ]);
 
+  const readinessRef = readinessAt(s);
+  // Heavy warm-ups (Helms): offer a lighter session or stopping for today. Only recorded otherwise.
+  const answerReadiness = (r: Readiness) => {
+    update((x) => setReadiness(x, r));
+    if (r !== 'heavy') return;
+    Alert.alert('Heavy warm-ups', 'A rough day happens. You can still train, just lighter: one working set fewer per exercise and one more rep left in the tank.', [
+      {
+        text: 'Go lighter today',
+        onPress: () => {
+          haptics.success();
+          update(lighten);
+        },
+      },
+      { text: 'Train as planned', style: 'cancel' },
+      { text: 'Stop, train tomorrow', style: 'destructive', onPress: discard },
+    ]);
+  };
+
   const currentUid = s.cursor?.uid ?? setOrder(s)[0]?.uid;
   // §8.4: two sessions in a row of joint pain or low tension → nudge towards Swap.
   const swapHints = Object.fromEntries(
@@ -273,6 +301,9 @@ export default function SessionScreen() {
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: (editing ? PAD_HEIGHT : 110) + insets.bottom + space.xl }}>
+        {s.soreAsk && s.soreAsk.length > 0 && !s.soreDone ? (
+          <SorenessCard muscles={s.soreAsk} value={s.soreness} onPick={(m, level) => update((x) => setSoreness(x, m, level))} onSkip={() => update(skipSoreness)} />
+        ) : null}
         {s.generalWarmup ? <WarmupRow text={s.generalWarmup} done={!!s.warmupDone} onToggle={() => update((x) => ({ ...x, warmupDone: !x.warmupDone }))} /> : null}
         {s.series.map((series) =>
           series.exercises.map((ex, k) => (
@@ -309,6 +340,12 @@ export default function SessionScreen() {
                   openSheet('setOptions', ex.uid);
                 }}
                 onRestore={(ref) => update((x) => toggleSkip(x, ref))}
+                rating={s.rating ?? null}
+                readinessAt={readinessRef}
+                onRate={(ref) => update((x) => openRating(x, sameRef(x.rating, ref) ? null : ref))}
+                onRir={(ref, n) => update((x) => setRir(x, ref, n))}
+                onPartials={(ref, n) => update((x) => setPartials(x, ref, n))}
+                onReadiness={answerReadiness}
               />
             </View>
           )),

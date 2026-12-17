@@ -11,7 +11,7 @@ export type LogExercise = {
   pairedWith?: string;
   note?: string;
   feedback?: FeedbackEntry;
-  sets: { type?: string; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean }[];
+  sets: { type?: string; kind?: string; reps: number; weightKg: number; techniqueStandard?: boolean; rir?: number; rirRated?: boolean; partialReps?: number }[];
 };
 /** Either kind of finished workout, read the same way for display. */
 export type LogRecord = { id: string; ts: number; title: string; context?: string; durationSec: number; effort?: number | null; legacy?: boolean; exercises: LogExercise[] };

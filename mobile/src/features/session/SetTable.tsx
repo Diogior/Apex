@@ -5,7 +5,8 @@ import { formatRest } from '@/features/workout/format';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Badge, Icon, Text, haptics } from '@/ui';
-import { sameRef, setLabel, type Field, type Rest, type SessionExercise, type SetRef, type Unit } from './logic';
+import { RateRow, ReadinessRow } from './CheckIns';
+import { rateable, rirText, sameRef, setLabel, type Field, type Readiness, type Rest, type SessionExercise, type SetRef, type Unit } from './logic';
 import { useNow } from './useNow';
 
 export type Editing = { ref: SetRef; field: Field } | null;
@@ -30,6 +31,15 @@ type Props = {
   /** Skipped warm-up tapped: bring it back. */
   onRestore: (ref: SetRef) => void;
   onAddSet: () => void;
+  /** The logged set whose reps-left chips are open. */
+  rating: SetRef | null;
+  /** The set to ask "how did the warm-ups feel?" under. */
+  readinessAt: SetRef | null;
+  /** Tap on a logged set's RIR: open or close its chips. */
+  onRate: (ref: SetRef) => void;
+  onRir: (ref: SetRef, rir: number) => void;
+  onPartials: (ref: SetRef, n: number) => void;
+  onReadiness: (r: Readiness) => void;
 };
 
 const COLS = { set: 26, type: 46, rest: 46, log: 40 };
@@ -85,7 +95,7 @@ function RestBar({ rest, onAdjust, onSkip }: { rest: NonNullable<RestView>; onAd
 }
 
 /** Set-by-set logging table: Set · type · Reps · Weight · Rest · Log it. */
-export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell, onLog, onRestAdjust, onRestSkip, onRowLayout, onSetOptions, onRestore, onAddSet }: Props) {
+export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell, onLog, onRestAdjust, onRestSkip, onRowLayout, onSetOptions, onRestore, onAddSet, rating, readinessAt, onRate, onRir, onPartials, onReadiness }: Props) {
   const { c } = useTheme();
   // Superset rows belong to the partner exercise, so they don't take a set number here.
   const workNos = ex.sets.map((_, i) => ex.sets.slice(0, i + 1).filter((x) => x.type === 'WRK' && !x.partner).length);
@@ -190,9 +200,29 @@ export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell,
                   />
                 </>
               )}
-              <Text variant="bodyStrong" tone={skipped ? 'muted' : undefined} style={{ width: COLS.rest, textAlign: 'center', fontSize: 13 }}>
-                {set.restSec && !skipped ? formatRest(set.restSec) : '–'}
-              </Text>
+              {done && rateable(set) ? (
+                // Once logged, the rest column shows the reps left (pre-filled target dimmed); tap to change.
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Set ${i + 1}: ${set.log.rir === undefined ? 'reps left not rated' : `${rirText(set.log.rir)} reps left`}. Tap to change.`}
+                  hitSlop={6}
+                  onPress={() => {
+                    haptics.tap();
+                    onRate(ref);
+                  }}
+                  style={[styles.rirCell, { borderColor: sameRef(rating, ref) ? c.accentBlue : c.border }]}>
+                  <Text variant="bodyStrong" color={set.log.rirRated ? c.textPrimary : c.textSecondary} style={{ fontSize: 13 }}>
+                    {set.log.rir === undefined ? '–' : rirText(set.log.rir)}
+                  </Text>
+                  <Text variant="caption" tone="muted" style={{ fontSize: 9, lineHeight: 11 }}>
+                    RIR
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text variant="bodyStrong" tone={skipped ? 'muted' : undefined} style={{ width: COLS.rest, textAlign: 'center', fontSize: 13 }}>
+                  {set.restSec && !skipped ? formatRest(set.restSec) : '–'}
+                </Text>
+              )}
               {skipped ? (
                 <View style={{ width: COLS.log, alignItems: 'center' }}>
                   <Icon name="minus" size={16} color={c.textMuted} />
@@ -215,6 +245,8 @@ export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell,
                 </Pressable>
               )}
             </View>
+            {done && sameRef(rating, ref) ? <RateRow set={set} onRir={(n) => onRir(ref, n)} onPartials={(n) => onPartials(ref, n)} /> : null}
+            {sameRef(readinessAt, ref) ? <ReadinessRow value={undefined} onPick={onReadiness} /> : null}
             {rest && sameRef(rest.after, ref) && <RestBar rest={rest} onAdjust={onRestAdjust} onSkip={onRestSkip} />}
           </View>
         );
@@ -246,6 +278,7 @@ const styles = StyleSheet.create({
   restBtn: { width: 72, alignItems: 'center', justifyContent: 'center', height: '100%' },
   nestedHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: space.lg + 12, paddingLeft: space.sm, paddingTop: 6, borderLeftWidth: 2 },
   nestedRow: { marginLeft: space.lg + 12, paddingLeft: space.sm, borderLeftWidth: 2 },
+  rirCell: { width: COLS.rest, height: 38, borderRadius: radius.chip, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   more: { position: 'absolute', right: -3, top: -3, width: 6, height: 6, borderRadius: 3 },
   skipped: { flex: 2, height: 38, borderRadius: radius.chip, borderWidth: 1, borderStyle: 'dashed', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.lg, height: 44 },

@@ -174,6 +174,17 @@ export const TRAINING_CONFIG = {
     swapAfter: 2,
   },
 
+  // ── Check-ins (training-intelligence roadmap T1: G1, G5) ───────────────────
+  checkIns: {
+    /** Reps-in-reserve chips after each working set; the last chip means "this many or more". */
+    rirChoices: [0, 1, 2, 3, 4],
+    /** COACH DECISION: ask "still sore?" for a muscle only if it was trained within this many days. */
+    sorenessLookbackDays: 10,
+    /** COACH DECISION: a lighter session after heavy-feeling warm-ups (Helms): one working set fewer
+     *  per exercise (never below one) and one more rep in reserve, capped. */
+    lighter: { dropSets: 1, addRIR: 1, maxRIR: 4 },
+  },
+
   /** Training days per week at which a split counts as high frequency (§7.1, §9). */
   highFrequencyDays: 5,
 };
