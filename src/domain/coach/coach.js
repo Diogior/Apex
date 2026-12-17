@@ -264,7 +264,7 @@ export function trimMessages(list, keep = COACH_CONFIG.keep) {
 /**
  * The coach's note after a workout, from the logger's summary. No AI call.
  * @param {string} title
- * @param {{ minutes: number, sets: number, volumeKg: number, prs: { name: string, weightKg: number, reps: number }[], next: { name: string, text: string }[], effort: number|null }} s
+ * @param {{ minutes: number, sets: number, volumeKg: number, prs: { name: string, weightKg: number, reps: number }[], next: { name: string, text: string, reason?: string }[], effort: number|null }} s
  */
 export function recapText(title, s, unit = 'lbs') {
   const vol = unit === 'kg' ? `${Math.round(s.volumeKg).toLocaleString('en-US')} kg` : `${Math.round(s.volumeKg * LB_PER_KG).toLocaleString('en-US')} lb`;
@@ -272,7 +272,7 @@ export function recapText(title, s, unit = 'lbs') {
   if (s.prs.length) lines.push(`New best${s.prs.length > 1 ? 's' : ''}: ${s.prs.map((p) => `${p.name} ${load(p.weightKg, unit)} × ${p.reps}`).join('; ')}.`);
   if (s.next.length) {
     lines.push('Next time:');
-    for (const n of s.next.slice(0, 5)) lines.push(`- ${n.name}: ${n.text}`);
+    for (const n of s.next.slice(0, 5)) lines.push(`- ${n.name}: ${n.text}${n.reason ? `. Why: ${n.reason}` : ''}`);
   }
   if (s.effort && s.effort >= 9) lines.push('That was close to all-out. Eat well and sleep tonight: that’s when it turns into progress.');
   lines.push('Ask me anything about it.');

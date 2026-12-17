@@ -300,6 +300,14 @@ Architecture stays as CLAUDE.md requires:
   - "Warm-ups felt" chips after the first exercise's warm-ups. Heavy offers a lighter session or stopping for today.
   - Numbers live in `trainingConfig.js` under `checkIns`.
   - Deferred to T2: the occasional calibration set to failure (G1).
+- **T1 committed** (4169d38) after Dio's pass.
+- **T2 built, awaiting Dio's phone check:**
+  - `nextTarget` reads rated RIR once the user has 3 workouts with rated sets (Helms: practise rating first). Easier by 2+ means a double jump (never in a cut). Reps hit but 2+ closer to failure than planned means hold. Fewer reps at the same load with harder sets is `fatigue`, not `technique`.
+  - Every target carries a `reason`. It shows on the summary and goes into the coach recap (G12).
+  - Each history set stores its prescribed `rirTarget`.
+  - Calibration set (G1): at most every 14 days, the last working set of one safe isolation lift goes to failure. The user logs reps past their usual stop and sees how close the guess was. A lighter session cancels it.
+  - Personal reps-at-%1RM: there is no measured 1RM to learn a curve against, so warm-ups instead size from an RIR-adjusted e1RM (reps + rated RIR). PRs still use the reps actually done.
+  - Numbers are in `trainingConfig.js` under `progression.rir` and `progression.calibration`.
 
 ## Decisions for Dio
 

@@ -209,6 +209,7 @@ export const TRAINING_CONFIG = engine.TRAINING_CONFIG as {
   rest: { myoRep: number; dropSet: number };
   techniques: { dropSet: { loadDrop: number } };
   checkIns: { rirChoices: number[]; sorenessLookbackDays: number; lighter: { dropSets: number; addRIR: number; maxRIR: number } };
+  progression: { calibration: { everyDays: number; equipment: string[]; maxTargetRir: number; tolerance: number } };
 };
 /** The built-in catalogue followed by your own exercises. */
 export const allExercises = engine.allExercises as () => CatalogExercise[];
@@ -234,8 +235,8 @@ export const EQUIPMENT_PRESETS = engine.EQUIPMENT_PRESETS as Record<string, stri
 export const isAvailable = engine.isAvailable as (exercise: CatalogExercise, available: string[]) => boolean;
 
 // ── Training logic (warm-ups, progression, feedback) ─────────────────────────
-type HistSet = { reps: number; load: number; type?: string; kind?: string; techniqueStandard?: boolean };
-export type NextTarget = { kind: 'up' | 'reps' | 'hold' | 'technique'; load: number; text: string };
+type HistSet = { reps: number; load: number; type?: string; kind?: string; techniqueStandard?: boolean; rir?: number; rirRated?: boolean; rirTarget?: number };
+export type NextTarget = { kind: 'up' | 'reps' | 'hold' | 'technique' | 'fatigue'; load: number; text: string; reason: string };
 export const warmupSets = engine.warmupSets as (
   ex: CatalogExercise,
   work: { firstWorkingSet?: PrescribedSet; firstWorkingLoad?: number; e1RM?: number },
@@ -243,10 +244,14 @@ export const warmupSets = engine.warmupSets as (
 ) => PrescribedSet[];
 export const markWarm = engine.markWarm as (ex: CatalogExercise, warm: Set<string>) => void;
 export const nextTarget = engine.nextTarget as (
-  ex: { repRange: [number, number]; equipment: string; phase: TrainingPhase; unit: 'kg' | 'lbs' },
+  ex: { repRange: [number, number]; equipment: string; phase: TrainingPhase; unit: 'kg' | 'lbs'; targetRir?: number; rirTrusted?: boolean },
   sets: HistSet[],
   previous?: HistSet[] | null,
 ) => NextTarget | null;
+type RatedRecord = { exercises: { sets: { rir?: number; rirRated?: boolean }[] }[] };
+export const rirTrusted = engine.rirTrusted as (records: RatedRecord[]) => boolean;
+export const e1rmRir = engine.e1rmRir as (load: number, reps: number, rir?: number) => number;
+export const calibrationVerdict = engine.calibrationVerdict as (target: number, beyond: number) => { verdict: 'accurate' | 'under' | 'over'; text: string };
 export const findPRs = engine.findPRs as (
   exercises: { exerciseId: string; name: string; sets: HistSet[] }[],
   prior: { exercises: { exerciseId: string; name: string; sets: HistSet[] }[] }[],
@@ -694,7 +699,7 @@ export type CoachContextInput = {
   rebound?: { week: number; mode: string; phase: string; ceilingLb: number; stageLb: number } | null;
   report?: { ts: number; text: string } | null;
 };
-export type CoachSummary = { minutes: number; sets: number; volumeKg: number; prs: { name: string; weightKg: number; reps: number }[]; next: { name: string; text: string }[]; effort: number | null };
+export type CoachSummary = { minutes: number; sets: number; volumeKg: number; prs: { name: string; weightKg: number; reps: number }[]; next: { name: string; text: string; reason?: string }[]; effort: number | null };
 export const COACH_CONFIG = coachEngine.COACH_CONFIG as { model: string; maxTokens: number; keep: number; sendLast: number; maxPhotos: number; workouts: number; foodDays: number };
 export const QUICK_PROMPTS = coachEngine.QUICK_PROMPTS as string[];
 export const coachContext = coachEngine.coachContext as (d: CoachContextInput) => string;

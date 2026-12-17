@@ -67,14 +67,26 @@ export function SummaryView({ title, summary, unit, onDone }: { title: string; s
               {summary.next.map((n) => (
                 <View key={n.name} style={{ gap: 2 }}>
                   <Text variant="bodyStrong">{n.name}</Text>
-                  <Text variant="caption" tone="secondary">
+                  <Text variant="caption" color={n.kind === 'fatigue' ? c.accentYellow : undefined}>
                     {n.text}
+                  </Text>
+                  <Text variant="caption" tone="secondary">
+                    {n.reason}
                   </Text>
                 </View>
               ))}
             </Card>
           </View>
         )}
+
+        {summary.calibration ? (
+          <View>
+            <SectionLabel>Effort check</SectionLabel>
+            <Card>
+              <Text variant="caption">{summary.calibration}</Text>
+            </Card>
+          </View>
+        ) : null}
       </ScrollView>
       <View style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: Math.max(insets.bottom, space.lg) }}>
         <Button label="Done" onPress={onDone} />

@@ -34,6 +34,7 @@ import {
   setNote,
   setOrder,
   setPartials,
+  setBeyond,
   setReadiness,
   setRir,
   setSoreness,
@@ -345,6 +346,7 @@ export default function SessionScreen() {
                 onRate={(ref) => update((x) => openRating(x, sameRef(x.rating, ref) ? null : ref))}
                 onRir={(ref, n) => update((x) => setRir(x, ref, n))}
                 onPartials={(ref, n) => update((x) => setPartials(x, ref, n))}
+                onBeyond={(ref, n) => update((x) => setBeyond(x, ref, n))}
                 onReadiness={answerReadiness}
               />
             </View>

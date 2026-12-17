@@ -3,7 +3,7 @@
 // for now they are only recorded, nothing changes loads yet.
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { MUSCLE_LABELS, TRAINING_CONFIG, type Muscle } from '@/domain';
+import { MUSCLE_LABELS, TRAINING_CONFIG, calibrationVerdict, type Muscle } from '@/domain';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Stepper, Text, haptics } from '@/ui';
@@ -50,10 +50,40 @@ function Chips<T extends string | number>({ title, options, value, soft, onPick 
   );
 }
 
+/** Before a calibration set: what to do. */
+export function CalibrationHint({ target }: { target: number }) {
+  const { c } = useTheme();
+  return (
+    <View style={[styles.box, { backgroundColor: c.accentPurple + '1A', borderLeftColor: c.accentPurple }]}>
+      <Text variant="caption" color={c.textPrimary}>
+        {`Calibration set. Go to failure on this one. Notice the rep where you'd normally stop with ${target} left, then count every rep you get after it.`}
+      </Text>
+    </View>
+  );
+}
+
+/** After a calibration set: reps past the usual stop, and how good the guess was. */
+function CalibrationRow({ set, onBeyond }: { set: SessionSet; onBeyond: (n: number) => void }) {
+  const { c } = useTheme();
+  const target = set.calibrate?.target ?? 2;
+  const beyond = set.log.beyond;
+  return (
+    <View style={[styles.box, { backgroundColor: c.surface2 + '80', borderLeftColor: c.accentPurple }]}>
+      <Stepper label="Reps past your usual stop" value={beyond ?? 0} text={beyond === undefined ? '–' : String(beyond)} min={0} max={20} step={1} onChange={onBeyond} />
+      {beyond !== undefined ? (
+        <Text variant="caption" tone="secondary">
+          {calibrationVerdict(target, beyond).text}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** Under a logged set: how many reps were left, and partial reps on a lengthened-partial set. */
-export function RateRow({ set, onRir, onPartials }: { set: SessionSet; onRir: (n: number) => void; onPartials: (n: number) => void }) {
+export function RateRow({ set, onRir, onPartials, onBeyond }: { set: SessionSet; onRir: (n: number) => void; onPartials: (n: number) => void; onBeyond: (n: number) => void }) {
   const { c } = useTheme();
   const partials = takesPartials(set);
+  if (set.calibrate) return <CalibrationRow set={set} onBeyond={onBeyond} />;
   return (
     <View style={[styles.box, { backgroundColor: c.surface2 + '80', borderLeftColor: c.accentBlue }]}>
       <View style={styles.line}>

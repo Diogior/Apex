@@ -7,11 +7,15 @@ import {
   defaultEntry,
   getExercise,
   e1rm,
+  e1rmRir,
   findPRs as domainPRs,
+  rirTrusted,
+  calibrationVerdict,
   markWarm,
   nextTarget,
   warmupSets,
   type FeedbackEntry,
+  type NextTarget,
   type PrescribedExercise,
   type PrescribedSet,
   type Reps,
@@ -38,6 +42,8 @@ export type SetLog = {
   rirRated?: boolean;
   /** Lengthened partial reps done after the full reps. */
   partials?: number;
+  /** Calibration set: reps done past where the user would normally have stopped. */
+  beyond?: number;
 };
 /** "Still sore from last time?": not at all, a bit, yes. */
 export type Soreness = 0 | 1 | 2;
@@ -51,6 +57,8 @@ export type SessionSet = PrescribedSet & {
   added?: boolean;
   /** Superset rows: the exercise this row is for. */
   partner?: Partner;
+  /** A calibration set (G1): taken to failure to check the user's RIR guess at `target`. */
+  calibrate?: { target: number };
 };
 /** What the logger shows on a set's badge, and the types that can be added on the fly. */
 export type SetLabel = 'WRM' | 'WRK' | 'SS' | 'DS' | 'RP' | 'BO';
@@ -117,7 +125,11 @@ export type HistorySet = {
   /** Reps in reserve; `rirRated` when the user picked it rather than keeping the target. */
   rir?: number;
   rirRated?: boolean;
+  /** The RIR the set was prescribed, so later rules compare against the right target. */
+  rirTarget?: number;
   partialReps?: number;
+  /** Calibration result: aimed for `target` reps left, had `beyond`. */
+  calibration?: { target: number; beyond: number };
 };
 export type HistoryExercise = {
   exerciseId: string;
@@ -175,19 +187,20 @@ export function createSession(
       sets: ex.sets.map((set) => ({ ...set, log: { reps: '', weight: '', done: false } })),
     })),
   }));
+  const calibrated = withCalibration(series, opts.history ?? [], now);
   const base: Session = {
     ...meta,
     title: day.title,
     startedAt: now,
     pausedAt: null,
     pausedMs: 0,
-    series,
+    series: calibrated,
     cursor: null,
     rest: null,
     restPausedLeft: null,
     generalWarmup: day.warmup?.text,
     warmupDone: false,
-    soreAsk: sorenessMuscles(series, opts.history ?? [], now),
+    soreAsk: sorenessMuscles(calibrated, opts.history ?? [], now),
   };
   const session = opts.history?.length ? realWarmups(base, opts.history, opts.unit ?? 'kg') : base;
   return { ...session, cursor: setOrder(session)[0] ?? null };
@@ -199,6 +212,7 @@ export function createSession(
  */
 export function realWarmups(s: Session, history: WorkoutRecord[], unit: Unit): Session {
   const warm = new Set<string>();
+  const trusted = rirTrusted(history);
   const phase = s.phase ?? 'maintain';
   return {
     ...s,
@@ -209,8 +223,8 @@ export function realWarmups(s: Session, history: WorkoutRecord[], unit: Unit): S
         if (!cat) return ex;
         const last = exerciseHistory(history, ex.exerciseId, 1)[0];
         const work = ex.sets.filter((x) => x.type !== 'WRM');
-        const target = last ? targetFor(ex, last.sets, unit, phase)?.load : undefined;
-        const best = last ? fromKg(last.bestE1rmKg, unit) : 0;
+        const target = last ? targetFor(ex, last.sets, unit, phase, null, trusted)?.load : undefined;
+        const best = last ? fromKg(last.warmE1rmKg, unit) : 0;
         let sets = ex.sets;
         if (target && best) {
           const ramp = warmupSets(cat, { firstWorkingLoad: target, e1RM: best }, warm).map((w) => ({ ...w, log: { reps: '', weight: '', done: false } }));
@@ -331,8 +345,9 @@ export function logSet(s: Session, ref: SetRef, now: number, opts: { autoRest?: 
       reps: x.log.reps || defaultReps(x.reps),
       weight: x.log.weight || opts.suggestedWeight || '',
       ...(rirOf(x) !== undefined && { rir: rirOf(x) }),
-      ...(x.log.rirRated && { rirRated: true }),
+      ...((x.log.rirRated || x.calibrate) && { rirRated: true }),
       ...(x.log.partials !== undefined && { partials: x.log.partials }),
+      ...(x.log.beyond !== undefined && { beyond: x.log.beyond }),
     },
   }));
   const restMs = (opts.autoRest ?? true) ? set.restSec * 1000 : 0;
@@ -377,6 +392,43 @@ export function setRir(s: Session, ref: SetRef, rir: number): Session {
   const next = mapSet(s, ref, (x) => ({ ...x, log: { ...x.log, rir, rirRated: true } }));
   const set = getSet(s, ref);
   return { ...next, rating: set && takesPartials(set) ? s.rating : null };
+}
+
+/** Calibration set: reps done past the usual stopping point. */
+export function setBeyond(s: Session, ref: SetRef, n: number): Session {
+  return mapSet(s, ref, (x) => ({ ...x, log: { ...x.log, beyond: Math.max(0, Math.min(20, Math.round(n))) } }));
+}
+
+/**
+ * At most every couple of weeks, turn the last working set of one isolation lift (machine,
+ * cable, dumbbell: safe to fail) into a calibration set taken to failure (G1, Helms: RIR
+ * ratings improve by going to failure now and then). Skipped in low-effort weeks.
+ */
+export function withCalibration(series: SessionSeries[], history: WorkoutRecord[], now: number): SessionSeries[] {
+  const C = TRAINING_CONFIG.progression.calibration;
+  const since = now - C.everyDays * 86400000;
+  if (history.some((r) => r.ts >= since && r.exercises.some((ex) => ex.sets.some((x) => x.calibration)))) return series;
+  let pick: { uid: string; set: number } | null = null;
+  for (const group of series) {
+    if (group.kind !== 'straight') continue;
+    for (const ex of group.exercises) {
+      const cat = getExercise(ex.exerciseId);
+      if (!cat || cat.isCompound || cat.noFailure || !C.equipment.includes(cat.equipment)) continue;
+      const i = lastIndex(ex.sets, isOwnWork);
+      const set = ex.sets[i];
+      if (!set || (set.kind && set.kind !== 'working') || set.rir === undefined || set.rir < 1 || set.rir > C.maxTargetRir) continue;
+      if (set.reps === 'AMRAP' || 'seconds' in set.reps) continue;
+      pick = { uid: ex.uid, set: i };
+    }
+  }
+  if (!pick) return series;
+  const at = pick;
+  return series.map((group) => ({
+    ...group,
+    exercises: group.exercises.map((ex) =>
+      ex.uid !== at.uid ? ex : { ...ex, sets: ex.sets.map((x, i) => (i === at.set ? { ...x, calibrate: { target: x.rir ?? 2 }, rir: 0, note: 'Calibration: to failure' } : x)) },
+    ),
+  }));
 }
 
 export function setPartials(s: Session, ref: SetRef, n: number): Session {
@@ -451,6 +503,8 @@ export function lighten(s: Session): Session {
       removed[ex.uid] = drop;
       const sets = ex.sets
         .filter((_, j) => !drop.includes(j))
+        // A rough day is no day for a set to failure: an open calibration set goes back to normal.
+        .map((x) => (x.calibrate && !x.log.done ? { ...x, rir: x.calibrate.target, calibrate: undefined, note: undefined } : x))
         .map((x) => (x.type === 'WRK' && !x.log.done && x.rir !== undefined ? { ...x, rir: Math.min(maxRIR, Math.max(x.rir, x.rir + addRIR)) } : x));
       return { ...ex, sets };
     }),
@@ -749,7 +803,8 @@ export function workingRange(sets: PrescribedSet[]): { min: number; max: number 
 }
 
 /** History sets in the caller's unit, for the shared progression rules. */
-const inUnit = (sets: HistorySet[], unit: Unit) => sets.map((x) => ({ type: x.type, kind: x.kind, reps: x.reps, load: half(fromKg(x.weightKg, unit)), techniqueStandard: x.techniqueStandard }));
+const inUnit = (sets: HistorySet[], unit: Unit) =>
+  sets.map((x) => ({ type: x.type, kind: x.kind, reps: x.reps, load: half(fromKg(x.weightKg, unit)), techniqueStandard: x.techniqueStandard, rir: x.rir, rirRated: x.rirRated, rirTarget: x.rirTarget }));
 
 /**
  * Next-session target for an exercise from its logged sets (§8.1): double
@@ -762,11 +817,14 @@ export function targetFor(
   unit: Unit,
   phase: TrainingPhase,
   previous: HistorySet[] | null = null,
+  /** The user's RIR ratings are trusted (enough rated sessions): they steer the target. */
+  trusted = false,
 ) {
   const range = workingRange(ex.sets);
   if (!range) return null;
   const equipment = ex.equipmentType ?? getExercise(ex.exerciseId)?.equipment ?? 'barbell';
-  return nextTarget({ repRange: [range.min, range.max], equipment, phase, unit }, inUnit(sets, unit), previous ? inUnit(previous, unit) : null);
+  const targetRir = ex.sets.find((x) => x.type === 'WRK' && x.rir !== undefined)?.rir;
+  return nextTarget({ repRange: [range.min, range.max], equipment, phase, unit, targetRir, rirTrusted: trusted }, inUnit(sets, unit), previous ? inUnit(previous, unit) : null);
 }
 
 // ── History ──────────────────────────────────────────────────────────────────
@@ -779,7 +837,9 @@ export function exerciseHistory(history: WorkoutRecord[], exerciseId: string, li
       const ex = r.exercises.find((e) => e.exerciseId === exerciseId);
       if (!ex || !ex.sets.length) return null;
       const best = Math.max(0, ...working(ex.sets).map((x) => e1rm(x.weightKg, x.reps)));
-      return { ts: r.ts, sets: ex.sets, bestE1rmKg: best, note: ex.note };
+      // Warm-ups size from reps to failure (reps + rated RIR): closer to the real e1RM.
+      const warmBest = Math.max(0, ...working(ex.sets).map((x) => e1rmRir(x.weightKg, x.reps, x.rirRated ? x.rir : undefined)));
+      return { ts: r.ts, sets: ex.sets, bestE1rmKg: best, warmE1rmKg: warmBest, note: ex.note };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null)
     .slice(0, limit);
@@ -792,7 +852,7 @@ export function exerciseHistory(history: WorkoutRecord[], exerciseId: string, li
 export function suggestWeight(ex: SessionExercise, setIndex: number, history: WorkoutRecord[], unit: Unit, phase: TrainingPhase = 'maintain'): string | null {
   const [last, prev] = exerciseHistory(history, ex.exerciseId, 2);
   if (!last) return null;
-  const target = targetFor(ex, last.sets, unit, phase, prev?.sets ?? null)?.load ?? null;
+  const target = targetFor(ex, last.sets, unit, phase, prev?.sets ?? null, rirTrusted(history))?.load ?? null;
   const set = ex.sets[setIndex];
   if (!target || !set) return null;
   if (set.type === 'WRM') return formatWeight(roundLoad(target * (set.loadPct ?? 0.5), unit));
@@ -836,7 +896,9 @@ const toHistorySet = (x: SessionSet, unit: Unit): HistorySet => ({
   techniqueStandard: true,
   ...(x.log.rir !== undefined && { rir: x.log.rir }),
   ...(x.log.rirRated && { rirRated: true }),
+  ...(x.log.rir !== undefined && x.rir !== undefined && { rirTarget: x.rir }),
   ...(x.log.partials ? { partialReps: x.log.partials } : {}),
+  ...(x.calibrate && x.log.beyond !== undefined && { calibration: { target: x.calibrate.target, beyond: x.log.beyond } }),
 });
 
 /**
@@ -910,12 +972,17 @@ export function findPRs(record: WorkoutRecord, prior: WorkoutRecord[]): PR[] {
   return domainPRs(asLoad(record), prior.map((r) => ({ exercises: asLoad(r) }))).map((p) => ({ name: p.name, e1rmKg: p.e1rm, previousKg: p.previous, weightKg: p.load, reps: p.reps }));
 }
 
-export type Summary = { minutes: number; sets: number; volumeKg: number; prs: PR[]; next: { name: string; text: string }[]; effort: number | null };
+export type NextUp = { name: string; text: string; reason: string; kind: NextTarget['kind'] };
+export type Summary = { minutes: number; sets: number; volumeKg: number; prs: PR[]; next: NextUp[]; effort: number | null; calibration?: string };
 
 export function summarize(s: Session, record: WorkoutRecord, prior: WorkoutRecord[], unit: Unit): Summary {
   const byId = Object.fromEntries(s.series.flatMap((x) => x.exercises).map((ex) => [ex.exerciseId, ex]));
   const phase = s.phase ?? 'maintain';
+  // This workout's ratings count towards trust, as the record is about to join history.
+  const trusted = rirTrusted([...prior, record]);
+  const cal = record.exercises.flatMap((ex) => ex.sets).find((x) => x.calibration)?.calibration;
   return {
+    ...(cal && { calibration: calibrationVerdict(cal.target, cal.beyond).text }),
     minutes: Math.max(1, Math.round(record.durationSec / 60)),
     sets: record.exercises.reduce((n, ex) => n + ex.sets.filter((x) => x.type !== 'WRM').length, 0),
     volumeKg: Math.round(record.exercises.reduce((t, ex) => t + working(ex.sets).reduce((v, x) => v + x.weightKg * x.reps, 0), 0)),
@@ -924,10 +991,10 @@ export function summarize(s: Session, record: WorkoutRecord, prior: WorkoutRecor
       .map((ex) => {
         const planned = byId[ex.exerciseId];
         const prev = exerciseHistory(prior, ex.exerciseId, 1)[0]?.sets ?? null;
-        const n = planned ? targetFor(planned, ex.sets, unit, phase, prev) : null;
-        return n ? { name: ex.name, text: n.text } : null;
+        const n = planned ? targetFor(planned, ex.sets, unit, phase, prev, trusted) : null;
+        return n ? { name: ex.name, text: n.text, reason: n.reason, kind: n.kind } : null;
       })
-      .filter((x): x is { name: string; text: string } => x !== null),
+      .filter((x): x is NextUp => x !== null),
     effort: record.effort,
   };
 }

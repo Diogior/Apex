@@ -5,7 +5,7 @@ import { formatRest } from '@/features/workout/format';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius, space } from '@/theme/tokens';
 import { Badge, Icon, Text, haptics } from '@/ui';
-import { RateRow, ReadinessRow } from './CheckIns';
+import { CalibrationHint, RateRow, ReadinessRow } from './CheckIns';
 import { rateable, rirText, sameRef, setLabel, type Field, type Readiness, type Rest, type SessionExercise, type SetRef, type Unit } from './logic';
 import { useNow } from './useNow';
 
@@ -39,6 +39,7 @@ type Props = {
   onRate: (ref: SetRef) => void;
   onRir: (ref: SetRef, rir: number) => void;
   onPartials: (ref: SetRef, n: number) => void;
+  onBeyond: (ref: SetRef, n: number) => void;
   onReadiness: (r: Readiness) => void;
 };
 
@@ -95,7 +96,7 @@ function RestBar({ rest, onAdjust, onSkip }: { rest: NonNullable<RestView>; onAd
 }
 
 /** Set-by-set logging table: Set · type · Reps · Weight · Rest · Log it. */
-export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell, onLog, onRestAdjust, onRestSkip, onRowLayout, onSetOptions, onRestore, onAddSet, rating, readinessAt, onRate, onRir, onPartials, onReadiness }: Props) {
+export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell, onLog, onRestAdjust, onRestSkip, onRowLayout, onSetOptions, onRestore, onAddSet, rating, readinessAt, onRate, onRir, onPartials, onBeyond, onReadiness }: Props) {
   const { c } = useTheme();
   // Superset rows belong to the partner exercise, so they don't take a set number here.
   const workNos = ex.sets.map((_, i) => ex.sets.slice(0, i + 1).filter((x) => x.type === 'WRK' && !x.partner).length);
@@ -245,7 +246,8 @@ export function SetTable({ ex, cursor, editing, rest, unit, suggestions, onCell,
                 </Pressable>
               )}
             </View>
-            {done && sameRef(rating, ref) ? <RateRow set={set} onRir={(n) => onRir(ref, n)} onPartials={(n) => onPartials(ref, n)} /> : null}
+            {set.calibrate && !done && active ? <CalibrationHint target={set.calibrate.target} /> : null}
+            {done && sameRef(rating, ref) ? <RateRow set={set} onRir={(n) => onRir(ref, n)} onPartials={(n) => onPartials(ref, n)} onBeyond={(n) => onBeyond(ref, n)} /> : null}
             {sameRef(readinessAt, ref) ? <ReadinessRow value={undefined} onPick={onReadiness} /> : null}
             {rest && sameRef(rest.after, ref) && <RestBar rest={rest} onAdjust={onRestAdjust} onSkip={onRestSkip} />}
           </View>

@@ -27,17 +27,53 @@ export function loadIncrement(equipment, unit, phase) {
   return phase === "cut" ? Math.min(inc, P.cutCap[unit]) : inc;
 }
 
+/** A set whose reps-in-reserve the user picked (not the pre-filled target). */
+const rated = (s) => s.rirRated === true && typeof s.rir === "number";
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const oneDp = (x) => Math.round(x * 10) / 10;
+
+/** Average reps left on the rated sets, or null. */
+export function ratedRir(sets) {
+  return mean((sets || []).filter(rated).map((s) => s.rir));
+}
+
+/** Average of (reps left − target) on rated sets: positive means easier than planned. */
+export function rirGap(sets, fallbackTarget) {
+  return mean(
+    (sets || [])
+      .filter(rated)
+      .map((s) => s.rir - (s.rirTarget ?? fallbackTarget))
+      .filter(Number.isFinite),
+  );
+}
+
+/** Finished workouts with at least one rated set: RIR steers targets once there are enough. */
+export function ratedSessionCount(records) {
+  return (records || []).filter((r) => (r.exercises || []).some((ex) => (ex.sets || []).some(rated))).length;
+}
+
+export const rirTrusted = (records) => ratedSessionCount(records) >= P.rir.minRatedSessions;
+
+/** e1RM using reps to failure (reps + rated RIR) when the set was rated: a closer estimate for warm-ups. */
+export function e1rmRir(load, reps, rir) {
+  return e1rm(load, reps + (typeof rir === "number" ? rir : 0));
+}
+
 /**
- * Next-session target for one exercise (§8.1).
+ * Next-session target for one exercise (§8.1), with the reason behind it (roadmap G12).
  * - Top of range ≥ 8: double progression. Add reps at the same load until every
  *   working set reaches the top, then add the smallest jump and reset to the bottom.
  * - Top of range < 8 (strength work, top sets): add load once the rep target is hit.
  * - When the last two sessions show no rep or load gain, give a technique target.
+ * Once the user's RIR ratings are trusted (`ex.rirTrusted`, G2):
+ * - sets far easier than planned → a bigger jump, or a push for more reps;
+ * - the reps hit but far closer to failure than planned → hold the load;
+ * - reps falling at the same load while the sets felt harder → "fatigue", not technique.
  *
- * @param {{ repRange: [number, number], equipment: string, phase: string, unit: "kg"|"lbs" }} ex
- * @param {{ reps: number, load: number, type?: string, kind?: string }[]} sets this session's sets
- * @param {{ reps: number, load: number }[] | null} [previous] last session's sets, for stall detection
- * @returns {{ kind: "up"|"reps"|"hold"|"technique", load: number, text: string } | null}
+ * @param {{ repRange: [number, number], equipment: string, phase: string, unit: "kg"|"lbs", targetRir?: number, rirTrusted?: boolean }} ex
+ * @param {{ reps: number, load: number, type?: string, kind?: string, rir?: number, rirRated?: boolean, rirTarget?: number }[]} sets this session's sets
+ * @param {{ reps: number, load: number, rir?: number, rirRated?: boolean }[] | null} [previous] last session's sets, for stall detection
+ * @returns {{ kind: "up"|"reps"|"hold"|"technique"|"fatigue", load: number, text: string, reason: string } | null}
  */
 export function nextTarget(ex, sets, previous = null) {
   const done = sets.filter((s) => isStraight(s) && s.load > 0);
@@ -47,27 +83,67 @@ export function nextTarget(ex, sets, previous = null) {
   const atLoad = done.filter((s) => half(s.load) === load);
   const inc = loadIncrement(ex.equipment, ex.unit, ex.phase);
   const w = (x) => `${half(x)} ${ex.unit}`;
-  const up = { kind: "up", load: load + inc, text: `+${inc} ${ex.unit} next time (${w(load + inc)})${hi >= P.doubleProgressionMinTop ? `, back to ${lo} reps` : ""}` };
+  const double = hi >= P.doubleProgressionMinTop;
+  const R = P.rir;
+  const gap = ex.rirTrusted ? rirGap(atLoad, ex.targetRir) : null;
+  const left = ratedRir(atLoad);
+  const target = mean(atLoad.filter(rated).map((s) => s.rirTarget ?? ex.targetRir).filter(Number.isFinite));
+  const effort = left !== null && target !== null ? `about ${oneDp(left)} reps left against a target of ${oneDp(target)}` : "";
+  const goal = double ? `${hi} reps on every set` : `${lo} reps on every set`;
+  const jump = (n, reason) => ({
+    kind: "up",
+    load: load + inc * n,
+    text: `+${inc * n} ${ex.unit} next time (${w(load + inc * n)})${double ? `, back to ${lo} reps` : ""}`,
+    reason,
+  });
 
-  if (hi < P.doubleProgressionMinTop) {
-    // Fixed rep target: hit the bottom of the range on every set at this load, then add load.
-    if (atLoad.every((s) => s.reps >= lo)) return up;
-  } else if (atLoad.every((s) => s.reps >= hi)) {
-    return up;
+  const hitTarget = double ? atLoad.every((s) => s.reps >= hi) : atLoad.every((s) => s.reps >= lo);
+  if (hitTarget) {
+    if (gap !== null && gap <= -R.hardBy) {
+      return { kind: "hold", load, text: `Hold ${w(load)} and own those reps`, reason: `You hit ${goal}, but with ${effort}: closer to failure than planned. Make this weight feel easier before adding more.` };
+    }
+    if (gap !== null && gap >= R.easyBy && ex.phase !== "cut") return jump(R.bigJump, `You hit ${goal} with ${effort}, so a bigger jump.`);
+    return jump(1, `You hit ${goal} at ${w(load)}.`);
   }
 
   // Stalled: same load as last time and no more total reps.
   const prev = (previous || []).filter((s) => isStraight(s) && s.load > 0);
   if (prev.length) {
     const prevLoad = half(Math.max(...prev.map((s) => s.load)));
-    const prevReps = prev.filter((s) => half(s.load) === prevLoad).reduce((n, s) => n + s.reps, 0);
+    const prevAt = prev.filter((s) => half(s.load) === prevLoad);
+    const prevReps = prevAt.reduce((n, s) => n + s.reps, 0);
     const reps = atLoad.reduce((n, s) => n + s.reps, 0);
     if (prevLoad === load && reps <= prevReps) {
-      return { kind: "technique", load, text: `Hold ${w(load)}: lower over 3 seconds and pause 1 second in the stretch. Same weight, harder reps.` };
+      const prevLeft = ratedRir(prevAt);
+      const harder = ex.rirTrusted && left !== null && ((prevLeft !== null && left < prevLeft) || (gap !== null && gap <= -1));
+      if (reps < prevReps && harder) {
+        return {
+          kind: "fatigue",
+          load,
+          text: `Hold ${w(load)} and recover well`,
+          reason: `Reps fell from ${prevReps} to ${reps} at the same weight and the sets felt harder. That's fatigue, not technique. If it happens again, this muscle needs fewer sets for a while.`,
+        };
+      }
+      return { kind: "technique", load, text: `Hold ${w(load)}: lower over 3 seconds and pause 1 second in the stretch. Same weight, harder reps.`, reason: `No more reps than last time at ${w(load)}.` };
     }
   }
-  if (atLoad.some((s) => s.reps < lo)) return { kind: "hold", load, text: `Hold ${w(load)} and build back to ${lo}+ reps` };
-  return { kind: "reps", load, text: hi < P.doubleProgressionMinTop ? `Same weight, hit ${lo} on every set` : `Same weight, chase ${hi} reps` };
+  if (atLoad.some((s) => s.reps < lo)) return { kind: "hold", load, text: `Hold ${w(load)} and build back to ${lo}+ reps`, reason: `Some sets fell below ${lo} reps.` };
+  if (gap !== null && gap >= R.easyBy) {
+    return { kind: "reps", load, text: double ? `Same weight, chase ${hi} reps and take sets closer to the target effort` : `Same weight, hit ${lo} on every set and push closer to the target effort`, reason: `Sets ended with ${effort}: there were more reps in there.` };
+  }
+  return { kind: "reps", load, text: double ? `Same weight, chase ${hi} reps` : `Same weight, hit ${lo} on every set`, reason: `Not every set reached ${double ? hi : lo} reps yet.` };
+}
+
+/**
+ * How close an RIR guess was, from a calibration set taken to failure (G1): `beyond` is the
+ * reps done past where the user would normally have stopped for `target` reps left.
+ * @returns {{ verdict: "accurate"|"under"|"over", text: string }}
+ */
+export function calibrationVerdict(target, beyond) {
+  const off = beyond - target;
+  if (Math.abs(off) <= P.calibration.tolerance) return { verdict: "accurate", text: `Spot on: you aimed for ${target} left and had ${beyond}. Your ratings can be trusted.` };
+  if (off > 0) return { verdict: "under", text: `You had ${beyond} reps left where you'd usually stop, not ${target}. Take your sets closer to failure.` };
+  return { verdict: "over", text: `You had only ${beyond} left where you'd usually stop, not ${target}. You're closer to failure than you think: stop a rep or two earlier.` };
 }
 
 /**

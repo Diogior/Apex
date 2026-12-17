@@ -172,6 +172,29 @@ export const TRAINING_CONFIG = {
     cutCap: { kg: 1, lbs: 2.5 },
     /** Sessions in a row of low tension or joint pain before suggesting a substitute. */
     swapAfter: 2,
+    /** Reps-in-reserve rules (roadmap T2, G2). Ratings only steer loads once the user has
+     *  rated sets for a while: Helms says practise rating before acting on it. [S4 59:48] */
+    rir: {
+      /** COACH DECISION: finished workouts with rated sets before RIR changes targets. */
+      minRatedSessions: 3,
+      /** COACH DECISION: average reps left this far above target → a bigger jump. */
+      easyBy: 2,
+      /** COACH DECISION: this far below target (closer to failure than planned) → hold the load. */
+      hardBy: 2,
+      /** The bigger jump, in smallest increments. */
+      bigJump: 2,
+    },
+    /** An occasional set to failure to check RIR guesses (G1). [S4 36:54] */
+    calibration: {
+      /** COACH DECISION: at most one calibration set this often. */
+      everyDays: 14,
+      /** Only on low-effort-to-fail lifts: isolation, not heavy free-weight compounds. */
+      equipment: ["machine", "cable", "plateLoaded", "dumbbell", "smith"],
+      /** Skip in low-effort weeks (deloads, early ramp weeks). */
+      maxTargetRir: 2,
+      /** A guess within this many reps counts as accurate. */
+      tolerance: 1,
+    },
   },
 
   // ── Check-ins (training-intelligence roadmap T1: G1, G5) ───────────────────
