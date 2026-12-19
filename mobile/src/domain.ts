@@ -82,6 +82,13 @@ export type Week = {
   rir: { compound: number; isolation: number };
   targets: Record<string, number>;
   days: Day[];
+  /** What the weekly adjuster changed this week, and why (roadmap T3). */
+  adapt?: WeekAdapt;
+};
+export type WeekAdapt = {
+  changes: Record<string, { delta: number; reason: string }>;
+  muscleDeload: Record<string, string>;
+  earlyDeload: string | null;
 };
 export type Level = 'beginner' | 'intermediate' | 'advanced' | 'competitor';
 export type TrainingPhase = 'cut' | 'maintain' | 'bulk';
@@ -139,6 +146,8 @@ export type GenerateOptions = {
   targetLook?: string;
   effortModel?: EffortModel;
   feedback?: Record<string, FeedbackEntry[]>;
+  /** Finished workouts per plan week (indexes match the plan's weeks), for adaptive volume and deloads. */
+  adaptation?: { records: unknown[][]; trusted?: boolean };
 };
 
 export const generatePlan = engine.generatePlan as (o: GenerateOptions) => Plan;
@@ -208,6 +217,7 @@ export const TRAINING_CONFIG = engine.TRAINING_CONFIG as {
   effort: { backOffLoadPct: number };
   rest: { myoRep: number; dropSet: number };
   techniques: { dropSet: { loadDrop: number } };
+  adapt: { localDeloadRepsShort: number };
   checkIns: { rirChoices: number[]; sorenessLookbackDays: number; lighter: { dropSets: number; addRIR: number; maxRIR: number } };
   progression: { calibration: { everyDays: number; equipment: string[]; maxTargetRir: number; tolerance: number } };
 };

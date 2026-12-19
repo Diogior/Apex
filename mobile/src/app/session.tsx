@@ -11,6 +11,8 @@ import {
   adjustRest,
   currentPartner,
   cursorPosition,
+  dismissDrop,
+  dropRest,
   elapsedSec,
   findExercise,
   getSet,
@@ -347,6 +349,12 @@ export default function SessionScreen() {
                 onRir={(ref, n) => update((x) => setRir(x, ref, n))}
                 onPartials={(ref, n) => update((x) => setPartials(x, ref, n))}
                 onBeyond={(ref, n) => update((x) => setBeyond(x, ref, n))}
+                dropOffer={s.dropOffer ?? null}
+                onDrop={() => {
+                  haptics.success();
+                  update((x) => dropRest(x, ex.uid));
+                }}
+                onKeep={() => update(dismissDrop)}
                 onReadiness={answerReadiness}
               />
             </View>

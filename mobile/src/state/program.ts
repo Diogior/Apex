@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { kv } from '@/data/kv';
-import { allWeeks, generatePlan, type EffortModel, type GenerateOptions, type Level, type Plan } from '@/domain';
+import { PROGRAMS, allWeeks, generatePlan, rirTrusted, type EffortModel, type GenerateOptions, type Level, type Plan } from '@/domain';
+import { planRecords } from '@/features/program/planRecords';
 import { applyOrder, identityOrder, isIdentity, remapKeyed, validOrder } from '@/features/program/order';
 import { feedbackByExercise } from '@/features/session/Feedback';
 import { useSessionStore } from './session';
@@ -31,6 +32,10 @@ type ProgramState = {
   dayOrder: number[] | null;
   /** Days pinned to a date, keyed `${weekIndex}-${dayIndex}`: `YYYY-MM-DD`. */
   scheduled: Record<string, string>;
+  /** When this program was started; earlier workouts don't feed its weekly adjustments. */
+  startedAt?: number;
+  /** The last restart: workouts from before it, for week `fromWeek` on, no longer count. */
+  restart?: { fromWeek: number; ts: number } | null;
   /** Programs finished (every day of the last week done): program id → when it was first noticed. Kept when you switch programs. */
   finished: Record<string, number>;
   markFinished: (programId: string, ts: number) => void;
@@ -85,6 +90,7 @@ export const useProgramStore = create<ProgramState>()(
       restartFrom: (weekIndex) =>
         set((s) => ({
           weekIndex,
+          restart: { fromWeek: weekIndex, ts: Date.now() },
           dayIndex: 0,
           completed: Object.fromEntries(Object.entries(s.completed).filter(([k]) => Number(k.split('-')[0]) < weekIndex)) as Record<string, true>,
         })),
@@ -100,7 +106,7 @@ export const useProgramStore = create<ProgramState>()(
       targetLook: 'classic',
       effortModel: 'perSet',
       // A new program restarts progress; the user's profile settings carry over.
-      setProgram: (programId) => set({ programId, weekIndex: 0, dayIndex: 0, completed: {}, swaps: {}, dayOrder: null, scheduled: {} }),
+      setProgram: (programId) => set({ programId, weekIndex: 0, dayIndex: 0, completed: {}, swaps: {}, dayOrder: null, scheduled: {}, startedAt: Date.now(), restart: null }),
       setSettings: (patch) => set(patch),
       setWeek: (weekIndex) => set({ weekIndex }),
       setDay: (dayIndex) => set({ dayIndex }),
@@ -125,7 +131,9 @@ export const useProgramStore = create<ProgramState>()(
     {
       name: 'apex.program.v1',
       storage: createJSONStorage(() => kv),
-      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps, finished, dayOrder, scheduled }) => ({
+      partialize: ({ programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, weekIndex, dayIndex, completed, swaps, finished, dayOrder, scheduled, startedAt, restart }) => ({
+        startedAt,
+        restart,
         programId,
         level,
         goal,
@@ -157,9 +165,15 @@ export function usePlan(): { plan: Plan; weeks: Plan['phases'][number]['weeks'] 
   const targetLook = useProgramStore((s) => s.targetLook);
   const effortModel = useProgramStore((s) => s.effortModel);
   const dayOrder = useProgramStore((s) => s.dayOrder);
+  const startedAt = useProgramStore((s) => s.startedAt);
+  const restart = useProgramStore((s) => s.restart);
   const history = useSessionStore((s) => s.history);
   return useMemo(() => {
-    const opts: GenerateOptions = { programId, goal, weakPoints, targetLook, effortModel, feedback: feedbackByExercise(history) };
+    // Each plan week's workouts drive next week's per-muscle sets and reactive deloads (roadmap T3).
+    const template = PROGRAMS.find((p) => p.id === programId);
+    const weekCount = template ? template.phases.reduce((n, p) => n + p.weeks, 0) : 0;
+    const records = template ? planRecords(history, { programId, programName: template.name, startedAt, restart }, weekCount) : [];
+    const opts: GenerateOptions = { programId, goal, weakPoints, targetLook, effortModel, feedback: feedbackByExercise(history), adaptation: { records, trusted: rirTrusted(history) } };
     if (level) opts.level = level;
     if (equipment) opts.equipment = equipment;
     if (sessionMinutes !== undefined) opts.sessionMinutes = sessionMinutes;
@@ -167,5 +181,5 @@ export function usePlan(): { plan: Plan; weeks: Plan['phases'][number]['weeks'] 
     // The user's day order applies to every week; days are renumbered by position so "Day 3" is the third one shown.
     const weeks = allWeeks(plan).map((w) => ({ ...w, days: applyOrder(w.days, dayOrder).map((d, i) => ({ ...d, dayNumber: i + 1 })) }));
     return { plan, weeks };
-  }, [programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, history, dayOrder]);
+  }, [programId, level, goal, equipment, sessionMinutes, weakPoints, targetLook, effortModel, history, dayOrder, startedAt, restart]);
 }

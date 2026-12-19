@@ -8,3 +8,4 @@ export { CUSTOM_EQUIPMENT, LEGACY_MUSCLES, allExercises, cleanWorkout, customExe
 export { estimateIntensity, feederSets, generalWarmup, markWarm, rmPercent, warmupCount, warmupSets } from "./warmup.js";
 export { calibrationVerdict, e1rm, e1rmRir, feedbackScore, findPRs, jointPainFlags, loadIncrement, needsMoreStimulus, nextTarget, ratedRir, ratedSessionCount, rirGap, rirTrusted, shouldSuggestSwap } from "./progression.js";
 export { DEFAULT_EMPHASIS, EXPERIENCE_FOR_LEVEL, PHASE_FOR_GOAL, TRAINING_CONFIG } from "./trainingConfig.js";
+export { adaptWeeks, carryOver, exposureSignal, muscleDecision, muscleSignals } from "./adapt.js";

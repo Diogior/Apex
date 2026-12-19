@@ -80,6 +80,8 @@ export type SessionExercise = {
   /** Post-exercise rating (§8.4). */
   feedback?: FeedbackEntry;
   swappedFrom?: string;
+  /** The rest of its sets were dropped today after a set fell well short. */
+  dropped?: boolean;
 };
 export type SessionSeries = { label: string; kind: Series['kind']; exercises: SessionExercise[] };
 export type SetRef = { uid: string; set: number };
@@ -114,6 +116,8 @@ export type Session = {
   readiness?: Readiness;
   /** The user took the lighter version after heavy warm-ups. */
   lighter?: boolean;
+  /** A set that fell well short: offer to drop the rest of that exercise today (G4, Henselmans). */
+  dropOffer?: SetRef | null;
 };
 
 export type HistorySet = {
@@ -156,6 +160,8 @@ export type WorkoutRecord = {
   soreness?: Record<string, Soreness>;
   readiness?: Readiness;
   lighter?: boolean;
+  /** Program and week this was a plan day of, for adaptive volume (roadmap T3). */
+  plan?: { programId: string; week: number; day: number };
 };
 
 const LB_PER_KG = 2.20462;
@@ -352,7 +358,7 @@ export function logSet(s: Session, ref: SetRef, now: number, opts: { autoRest?: 
   }));
   const restMs = (opts.autoRest ?? true) ? set.restSec * 1000 : 0;
   const rest = restMs > 0 ? { after: ref, endsAt: now + restMs, total: set.restSec } : null;
-  next = { ...next, rest, restPausedLeft: rest && s.pausedAt ? restMs : null, rating: rateable(set) ? ref : null };
+  next = { ...next, rest, restPausedLeft: rest && s.pausedAt ? restMs : null, rating: rateable(set) ? ref : null, dropOffer: fellShort(next, ref) ? ref : null };
   return { ...next, cursor: nextOpen(next, ref) };
 }
 
@@ -509,23 +515,55 @@ export function lighten(s: Session): Session {
       return { ...ex, sets };
     }),
   }));
-  // Sets were removed, so re-point the cursor, rest timer and open chips.
+  return withoutSets({ ...s, series, lighter: true }, s, removed);
+}
+
+/**
+ * After sets were removed (`removed`: indexes per exercise in `before`), re-point the cursor,
+ * rest timer, open chips and drop offer.
+ */
+function withoutSets(next: Session, before: Session, removed: Record<string, number[]>): Session {
   const remap = (r: SetRef | null | undefined): SetRef | null => {
     if (!r) return null;
     const gone = removed[r.uid] ?? [];
     if (gone.includes(r.set)) return null;
     return { uid: r.uid, set: r.set - gone.filter((j) => j < r.set).length };
   };
-  const next: Session = { ...s, series, lighter: true };
-  const restRef = remap(s.rest?.after);
+  const restRef = remap(before.rest?.after);
   return {
     ...next,
-    cursor: remap(s.cursor) ?? nextOpen(next, null),
-    rest: s.rest && restRef ? { ...s.rest, after: restRef } : null,
-    restPausedLeft: s.rest && restRef ? s.restPausedLeft : null,
-    rating: remap(s.rating),
+    cursor: remap(before.cursor) ?? nextOpen(next, null),
+    rest: before.rest && restRef ? { ...before.rest, after: restRef } : null,
+    restPausedLeft: before.rest && restRef ? before.restPausedLeft : null,
+    rating: remap(before.rating),
+    dropOffer: remap(before.dropOffer),
   };
 }
+
+/** Own working sets of an exercise still to do (not superset rows, nor sets with rows nested under them). */
+function openWork(ex: SessionExercise): number[] {
+  return ex.sets.map((x, j) => (isOwnWork(x) && !x.log.done && !(ex.sets[j + 1] && isNested(ex.sets[j + 1])) ? j : -1)).filter((j) => j >= 0);
+}
+
+/** A working set logged this many reps under the bottom of its range, with sets of the exercise still to do. */
+function fellShort(s: Session, ref: SetRef): boolean {
+  const set = getSet(s, ref);
+  const ex = findExercise(s, ref.uid);
+  if (!set || !ex || !isOwnWork(set) || set.reps === 'AMRAP' || !('min' in set.reps)) return false;
+  const reps = Number(set.log.reps);
+  return reps > 0 && reps <= set.reps.min - TRAINING_CONFIG.adapt.localDeloadRepsShort && openWork(ex).length > 0;
+}
+
+/** Drop the rest of an exercise's working sets today (local deload, G4). */
+export function dropRest(s: Session, uid: string): Session {
+  const ex = findExercise(s, uid);
+  if (!ex) return s;
+  const gone = openWork(ex);
+  const next = mapExercise(s, uid, (e) => ({ ...e, sets: e.sets.filter((_, j) => !gone.includes(j)), dropped: true }));
+  return { ...withoutSets(next, s, { [uid]: gone }), dropOffer: null };
+}
+
+export const dismissDrop = (s: Session): Session => ({ ...s, dropOffer: null });
 
 /** Previous/next control: step through the performing order, logged or not. */
 export function moveCursor(s: Session, delta: number): Session {
@@ -961,6 +999,7 @@ export function toRecord(s: Session, now: number, effort: number | null, unit: U
     ...(soreness && { soreness }),
     ...(s.readiness && { readiness: s.readiness }),
     ...(s.lighter && { lighter: true }),
+    ...(s.source.kind === 'plan' && { plan: { programId: s.source.programId, week: s.source.week, day: s.source.day } }),
   };
 }
 

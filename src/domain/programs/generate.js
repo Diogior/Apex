@@ -12,6 +12,7 @@ import { MUSCLE_PATTERNS, getProgramTemplate } from "./catalog.js";
 import { DEFAULT_EMPHASIS, EXPERIENCE_FOR_LEVEL, PHASE_FOR_GOAL, TRAINING_CONFIG as C } from "./trainingConfig.js";
 import { feederSets, generalWarmup, markWarm, warmupSets } from "./warmup.js";
 import { feedbackScore, jointPainFlags } from "./progression.js";
+import { adaptWeeks } from "./adapt.js";
 
 const MACHINE_LIKE = new Set(["machine", "cable", "smith", "plateLoaded"]);
 const SMALL = new Set(["calves", "abs", "forearms", "neck"]);
@@ -527,7 +528,8 @@ function buildDay(dayT, budget, ctx, occurrence) {
  * @param {{ programId: string, level?: string, goal?: string, phase?: "cut"|"maintain"|"bulk",
  *           equipment?: string|string[], sessionMinutes?: number|null, lagging?: string[],
  *           weakPoints?: string[], priorityMuscles?: string[], targetLook?: string,
- *           effortModel?: "perSet"|"mesoRamp", feedback?: Record<string, object[]> }} options
+ *           effortModel?: "perSet"|"mesoRamp", feedback?: Record<string, object[]>,
+ *           adaptation?: { records: object[][], trusted?: boolean } }} options
  */
 export function generatePlan(options) {
   const t = getProgramTemplate(options.programId);
@@ -561,13 +563,19 @@ export function generatePlan(options) {
   const days = t.days.map((d) => expandDay(d, priority));
   const trainingDaysPerWeek = t.layout.filter(Boolean).length;
 
+  // Adaptive volume and reactive deloads (roadmap T3): from the workouts logged in each plan week.
+  const structure = t.phases.flatMap((phaseT) => Array.from({ length: phaseT.weeks }, (_, w) => ({ deload: w === phaseT.weeks - 1, phaseStart: w === 0 })));
+  const adaptation = options.adaptation ? adaptWeeks(structure, options.adaptation.records || [], !!options.adaptation.trusted) : null;
+
   let weekNumber = 0;
   let sessionCursor = 0; // floating splits continue across weeks
   const phases = t.phases.map((phaseT, mesoIndex) => {
     const weeks = phaseT.weeks - 1; // accumulation weeks; the last week is a deload or peak
     const out = Array.from({ length: phaseT.weeks }, (_, w) => {
-      const deload = w === phaseT.weeks - 1;
-      const buildWeek = deload ? weeks - 1 : w;
+      const planned = w === phaseT.weeks - 1;
+      const adapt = adaptation ? adaptation[weekNumber] : null;
+      const deload = planned || !!adapt?.earlyDeload;
+      const buildWeek = planned ? weeks - 1 : w;
       // Sessions this week, in order.
       const sessions = t.layout.filter(Boolean).map((_, i) => days[(t.floating ? sessionCursor + i : i) % days.length]);
       if (t.floating) sessionCursor += trainingDaysPerWeek;
@@ -576,8 +584,10 @@ export function generatePlan(options) {
       const light = new Set(Object.keys(frequency).filter((m) => sessions.every((d) => d.slots.filter((s) => s.m === m).every((s) => s.light))));
       const targets = {};
       for (const m of Object.keys(frequency)) {
-        const n = weeklyTarget(m, { phase, experience, priority, emphasis, specialization: !!t.specialization, mesoIndex, light: light.has(m) }, buildWeek, weeks);
-        targets[m] = deload ? Math.max(1, Math.round(n * C.effort.deload.setFraction)) : n;
+        const base = weeklyTarget(m, { phase, experience, priority, emphasis, specialization: !!t.specialization, mesoIndex, light: light.has(m) }, buildWeek, weeks);
+        // The weekly adjuster moves the plan's number, never below a floor (or the plan's own, if lower).
+        const n = Math.max(Math.min(base, C.adapt.floor), base + (adapt?.offsets[m] ?? 0));
+        targets[m] = deload || adapt?.muscleDeload[m] ? Math.max(1, Math.round(n * C.effort.deload.setFraction)) : n;
       }
       // No target bigger than its sessions can hold: per-muscle session cap, and at most
       // one exercise per pattern (§6.2), each within the per-exercise cap.
@@ -630,7 +640,9 @@ export function generatePlan(options) {
         : settings.effortModel === "mesoRamp"
           ? { compound: Math.max(C.effort.noFailureMinRIR, ctx.rampRIR), isolation: ctx.rampRIR }
           : { compound: C.effort.perSet.last.freeCompound, isolation: C.effort.perSet.last.isolation };
-      return { number: weekNumber, phaseIndex: mesoIndex, weekInPhase: w + 1, type: deload ? phaseT.finalWeek || "deload" : "build", effortModel: settings.effortModel, rir, targets, days: weekDays };
+      const type = planned ? phaseT.finalWeek || "deload" : deload ? "deload" : "build";
+      const adaptOut = adapt && (Object.keys(adapt.changes).length || Object.keys(adapt.muscleDeload).length || adapt.earlyDeload) ? { changes: adapt.changes, muscleDeload: adapt.muscleDeload, earlyDeload: adapt.earlyDeload } : undefined;
+      return { number: weekNumber, phaseIndex: mesoIndex, weekInPhase: w + 1, type, effortModel: settings.effortModel, rir, targets, days: weekDays, ...(adaptOut && { adapt: adaptOut }) };
     });
     return { index: mesoIndex, name: phaseT.name, weeks: out };
   });

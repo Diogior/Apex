@@ -47,10 +47,13 @@ export const TRAINING_CONFIG = {
     /** Where in the phase range each experience level starts and ends a mesocycle (0 = bottom, 1 = top). */
     experienceSpan: { beginner: [0, 0.3], intermediate: [0.15, 0.55], advanced: [0.35, 0.85] },
     /**
-     * Priority muscles in a bulk ramp across mesocycles (block 1, 2, 3+). [MI]
-     * In maintain and cut they sit at the top of the phase range instead.
+     * Priority muscles in a bulk: start and end of each block. [MI]
+     * COACH DECISION (roadmap G6, 2026-12-16): every block restarts from the first range
+     * instead of climbing 12→30; the weekly adjuster (`adapt`) and the carry-over from the
+     * last block raise it for muscles that recover well. In maintain and cut they sit at
+     * the top of the phase range instead.
      */
-    priorityBlocks: [[12, 21], [16, 25], [21, 30]],
+    priorityBlocks: [[12, 21]],
     /** Lighter extra for aesthetic-emphasis muscles (no weak points given). */
     emphasisBonus: 2,
     /** Muscle-specific ranges that override phaseRange (cut, maintain, bulk). */
@@ -195,6 +198,33 @@ export const TRAINING_CONFIG = {
       /** A guess within this many reps counts as accurate. */
       tolerance: 1,
     },
+  },
+
+  // ── Adaptive volume and deloads (roadmap T3: G3, G4, G6) ─────────────────
+  // Israetel's weekly per-muscle adjustment [S1 12:32] [S3 4:30] [S3 7:32], applied
+  // automatically with a reason (decision 2). Planned deloads stay; reactive ones are added.
+  adapt: {
+    /** COACH DECISION: set change per muscle per week, by signal. */
+    step: { recoveredLowPump: 2, recovered: 1, repsFell: -1, harder: -1, repsFellHarder: -2 },
+    /** COACH DECISION: how far the weekly changes may move a muscle from the plan. */
+    maxOffset: 6,
+    minOffset: -6,
+    /** Never below this many weekly sets (or the muscle's own range bottom, if lower). */
+    floor: 4,
+    /** Same load, average reps down by at least this much → "reps fell". */
+    repsDrop: 1,
+    /** Rated RIR at least this far under target → "harder than planned". */
+    harderBy: 1,
+    /** Fatigue flags (reps fell + harder) for one muscle in a week → that muscle deloads next week. */
+    muscleDeloadFlags: 2,
+    /** Share of the muscles trained last week that need a deload before the whole week deloads. */
+    earlyDeloadShare: 0.5,
+    earlyDeloadMinMuscles: 2,
+    /** COACH DECISION (G6): a new block keeps this share of last block's change, capped. */
+    carryShare: 0.5,
+    carryMax: 2,
+    /** In-session (Henselmans): a set this many reps under the range bottom offers to drop the rest. */
+    localDeloadRepsShort: 3,
   },
 
   // ── Check-ins (training-intelligence roadmap T1: G1, G5) ───────────────────

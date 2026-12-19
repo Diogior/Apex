@@ -308,6 +308,15 @@ Architecture stays as CLAUDE.md requires:
   - Calibration set (G1): at most every 14 days, the last working set of one safe isolation lift goes to failure. The user logs reps past their usual stop and sees how close the guess was. A lighter session cancels it.
   - Personal reps-at-%1RM: there is no measured 1RM to learn a curve against, so warm-ups instead size from an RIR-adjusted e1RM (reps + rated RIR). PRs still use the reps actually done.
   - Numbers are in `trainingConfig.js` under `progression.rir` and `progression.calibration`.
+- **T2 committed** (6f9c130) and pushed after Dio's pass.
+- **T3 built, awaiting Dio's phone check:**
+  - `src/domain/programs/adapt.js` turns each plan week's workouts into per-muscle signals and the next week's ±1–2 set change, with a reason. `generatePlan` takes `adaptation: { records, trusted }`. There's no new sync doc: the plan is still regenerated from settings plus history.
+  - Records carry `plan: { programId, week, day }`. Older records are matched by route id and program name.
+  - Muscle deload after 2 fatigue flags. The whole week deloads early when at least half the trained muscles (minimum 2) need one, unless a planned deload is within a week. A new block keeps half the last block's change, up to ±2.
+  - Priority blocks no longer climb (one range, `[12, 21]`).
+  - The logger offers "drop the rest" when a set ends 3+ reps under the range.
+  - The Workout tab shows "Adjusted for you this week" with a reason per change.
+  - Not done: extending a block by a week (G4.4). It would shift every later week index, and with it the done ticks and pinned dates. That's left for T5.
 
 ## Decisions for Dio
 

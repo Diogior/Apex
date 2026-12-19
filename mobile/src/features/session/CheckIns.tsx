@@ -99,6 +99,35 @@ export function RateRow({ set, onRir, onPartials, onBeyond }: { set: SessionSet;
   );
 }
 
+/** A set fell well short: offer to stop this exercise for today (Henselmans' local deload). */
+export function DropRow({ onDrop, onKeep }: { onDrop: () => void; onKeep: () => void }) {
+  const { c } = useTheme();
+  const btn = (label: string, onPress: () => void, strong: boolean) => (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
+      style={[styles.chip, { backgroundColor: strong ? c.primaryBtnBg : c.surface2, borderColor: 'transparent' }]}>
+      <Text variant="caption" color={strong ? c.primaryBtnText : c.textPrimary} style={{ fontSize: 13 }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+  return (
+    <View style={[styles.box, { backgroundColor: c.accentYellow + '14', borderLeftColor: c.accentYellow }]}>
+      <Text variant="caption" color={c.textPrimary}>
+        {"Reps fell well short of the range. That's fatigue talking: you can drop the rest of this exercise today and build back next time."}
+      </Text>
+      <View style={styles.line}>
+        {btn('Drop the rest', onDrop, true)}
+        {btn('Keep going', onKeep, false)}
+      </View>
+    </View>
+  );
+}
+
 const FELT: Choice<Readiness>[] = [
   { value: 'easy', label: 'Easy' },
   { value: 'normal', label: 'Normal' },

@@ -5,6 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { EXERCISE_COUNT, ON_DEMAND, ON_DEMAND_CATEGORIES, workoutToDay, type TrainingDay } from '@/domain';
 import { ConsistencyCard, OnDemandRow, ProgramHeader, RestDayCard, Tile, WeekStrip, WorkoutHero, styleAccent } from '@/features/workout/HomeParts';
 import { ResumeBanner } from '@/features/session/ResumeBanner';
+import { AdaptCard } from '@/features/workout/AdaptCard';
 import { startWorkout } from '@/features/session/start';
 import { MenuSheet, ProgramPickerSheet, RestartSheet, WhySheet } from '@/features/workout/ProgramSheets';
 import { useWorkoutDay } from '@/features/workout/useWorkoutDay';
@@ -65,6 +66,8 @@ export default function WorkoutHome() {
           onSelect={setDay}
           onWeek={(delta) => setWeek(Math.max(0, Math.min(weeks.length - 1, weekIndex + delta)))}
         />
+
+        <AdaptCard adapt={week.adapt} />
 
         {day.rest ? (
           <RestDayCard done={done(dayIndex)} onComplete={() => toggleComplete(weekIndex, dayIndex)} />

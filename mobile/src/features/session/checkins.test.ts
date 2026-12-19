@@ -9,6 +9,7 @@ import {
   openRating,
   readinessAt,
   setPartials,
+  setField,
   setReadiness,
   setRir,
   setSoreness,
@@ -207,5 +208,38 @@ describe('lighter session', () => {
     expect(getSet(s, { uid: 'e2', set: 0 })?.log.done).toBe(true);
     // Fly keeps its only plain set plus the partial set: two working sets, the partial one protected.
     expect(lighten(s).series[1].exercises[0].sets.length).toBe(1);
+  });
+});
+
+describe('local deload (G4)', () => {
+  it('offers to drop the rest when a set falls well short, and drops only open working sets', async () => {
+    const { dropRest, dismissDrop } = await import('./logic');
+    const ref = { uid: 'e0', set: 2 };
+    let s = setField(fresh(), ref, 'reps', '4'); // range 8–12, 4 short
+    s = logSet(s, ref, NOW, { suggestedWeight: '60' });
+    expect(s.dropOffer).toEqual(ref);
+    expect(dismissDrop(s).dropOffer).toBeNull();
+    s = dropRest(s, 'e0');
+    const bench = s.series[0].exercises[0];
+    expect(bench.sets.filter((x) => x.type === 'WRK')).toHaveLength(1);
+    expect(bench.dropped).toBe(true);
+    expect(s.dropOffer).toBeNull();
+    // The cursor leaves the removed sets (back to the warm-ups still open).
+    expect(s.cursor).toEqual({ uid: 'e0', set: 0 });
+  });
+
+  it('does not offer when the set was close to the range, or was the last one', () => {
+    let s = setField(fresh(), { uid: 'e0', set: 2 }, 'reps', '7');
+    s = logSet(s, { uid: 'e0', set: 2 }, NOW);
+    expect(s.dropOffer).toBeNull();
+    s = logSet(s, { uid: 'e0', set: 3 }, NOW);
+    s = setField(s, { uid: 'e0', set: 4 }, 'reps', '2');
+    s = logSet(s, { uid: 'e0', set: 4 }, NOW);
+    expect(s.dropOffer).toBeNull();
+  });
+
+  it('tags plan workouts with their program and week', () => {
+    const s = logSet(fresh(), { uid: 'e0', set: 2 }, NOW);
+    expect(toRecord(s, NOW + 1, null, 'kg').plan).toEqual({ programId: 'x', week: 0, day: 0 });
   });
 });
